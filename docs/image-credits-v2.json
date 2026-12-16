@@ -1,0 +1,552 @@
+[
+ {
+  "file": "assets/photos/classic-pearl-milk-tea.jpg",
+  "item": "Classic Pearl Milk Tea",
+  "author": "Oqmilteashop",
+  "license": "CC BY-SA 3.0",
+  "title": "Classic bubble tea",
+  "source": "https://commons.wikimedia.org/wiki/File:Classic_bubble_tea.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/taro-cloud-milk-tea.jpg",
+  "item": "Taro Cloud Milk Tea",
+  "author": "goodiesfirst",
+  "license": "CC BY 2.0",
+  "title": "me & my egg roll taro bubble tea",
+  "source": "https://www.flickr.com/photos/49215102@N00/5394359603",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/jasmine-green-milk-tea.jpg",
+  "item": "Jasmine Green Milk Tea",
+  "author": "elsie.hui",
+  "license": "CC BY 2.0",
+  "title": "O'Cup Jasmine Milk Tea",
+  "source": "https://www.flickr.com/photos/91188380@N05/9073422208",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/thai-milk-tea.jpg",
+  "item": "Thai Milk Tea",
+  "author": "snowpea&bokchoi",
+  "license": "CC BY 2.0",
+  "title": "SukhoThai Thai Iced Tea",
+  "source": "https://www.flickr.com/photos/28531775@N06/4341142948",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/thai-green-milk-tea.jpg",
+  "item": "Thai Green Milk Tea",
+  "author": "Andy Li",
+  "license": "CC0",
+  "title": "Thai Green and Red Ice Milk Tea side by side - Siam Siam 2025-09-07",
+  "source": "https://commons.wikimedia.org/wiki/File:Thai_Green_and_Red_Ice_Milk_Tea_side_by_side_-_Siam_Siam_2025-09-07.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/honeydew-milk-tea.jpg",
+  "item": "Honeydew Milk Tea",
+  "author": "Infrogmation of New Orleans",
+  "license": "CC BY-SA 3.0",
+  "title": "BubbleTeaHoneydewMapleStreet20July2008",
+  "source": "https://commons.wikimedia.org/wiki/File:BubbleTeaHoneydewMapleStreet20July2008.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/strawberry-jasmine-milk-tea.jpg",
+  "item": "Strawberry Jasmine Milk Tea",
+  "author": "Fumikas Sagisavas",
+  "license": "CC0",
+  "title": "Strawberry jasmine milk tea",
+  "source": "https://commons.wikimedia.org/wiki/File:Strawberry_jasmine_milk_tea.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/white-peach-oolong.jpg",
+  "item": "White Peach Oolong",
+  "author": "Rahul Nadgauda",
+  "license": "CC BY-SA 4.0",
+  "title": "Peach Ice Tea",
+  "source": "https://commons.wikimedia.org/wiki/File:Peach_Ice_Tea.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/peach-orange-lemongrass-tea.jpg",
+  "item": "Peach Orange Lemongrass Tea",
+  "author": "Baoothersks",
+  "license": "CC BY-SA 4.0",
+  "title": "Peach iced tea with orange slices",
+  "source": "https://commons.wikimedia.org/wiki/File:Peach_iced_tea_with_orange_slices.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/passion-fruit-green-tea.jpg",
+  "item": "Passion Fruit Green Tea",
+  "author": "@felixtriller",
+  "license": "CC BY 2.0",
+  "title": "Siem Reap: iced passion fruit juice",
+  "source": "https://www.flickr.com/photos/21480682@N03/5057850765",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/strawberry-jasmine.jpg",
+  "item": "Strawberry Jasmine Tea",
+  "author": "Misaochan2",
+  "license": "CC BY-SA 4.0",
+  "title": "Iced fruit tea from Brisbane cafe",
+  "source": "https://commons.wikimedia.org/wiki/File:Iced_fruit_tea_from_Brisbane_cafe.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/lychee-rose-tea.jpg",
+  "item": "Lychee Rose Tea",
+  "author": "Andy Li",
+  "license": "CC0",
+  "title": "Iced lychee tea and Es teh manis - Bali 2025-09-25",
+  "source": "https://commons.wikimedia.org/wiki/File:Iced_lychee_tea_and_Es_teh_manis_-_Bali_2025-09-25.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/mango-pomelo-tea.jpg",
+  "item": "Mango Pomelo Tea",
+  "author": "Vatsalkumar brahmbhatt",
+  "license": "CC BY-SA 4.0",
+  "title": "Mango Ice Tea",
+  "source": "https://commons.wikimedia.org/wiki/File:Mango_Ice_Tea.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/hibiscus-strawberry-tea.jpg",
+  "item": "Hibiscus Strawberry Tea",
+  "author": "Berries.com",
+  "license": "CC BY 2.0",
+  "title": "Hibiscus Iced Tea Cooler with vodka and mint leaves in tall glasses with straw and strawbe",
+  "source": "https://www.flickr.com/photos/126560659@N06/17027369970",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/butterfly-pea-lime-tea.jpg",
+  "item": "Butterfly Pea Lime Tea",
+  "author": "Paul_the_Seeker",
+  "license": "CC BY 2.0",
+  "title": "Clitoria Ternatea",
+  "source": "https://www.flickr.com/photos/57124335@N00/15142931801",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/green-apple-tea.jpg",
+  "item": "Green Apple Tea",
+  "author": "stu_spivack",
+  "license": "CC BY-SA 2.0",
+  "title": "Green apple bubble tea",
+  "source": "https://www.flickr.com/photos/35034346243@N01/81333910",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/honey-lemon-black-tea.jpg",
+  "item": "Honey Lemon Black Tea",
+  "author": "Apeach316",
+  "license": "CC BY-SA 2.0",
+  "title": "Sweet iced lemon tea with honey",
+  "source": "https://commons.wikimedia.org/wiki/File:Sweet_iced_lemon_tea_with_honey.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/brown-sugar-tiger.jpg",
+  "item": "Brown Sugar Tiger Milk",
+  "author": "Suiren2022",
+  "license": "CC BY-SA 4.0",
+  "title": "Boba from Tiger Sugar, Little Tokyo, Los Angeles",
+  "source": "https://commons.wikimedia.org/wiki/File:Boba_from_Tiger_Sugar,_Little_Tokyo,_Los_Angeles.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/uji-matcha-latte.jpg",
+  "item": "Uji Matcha Latte",
+  "author": "Derjochenmeyer",
+  "license": "CC BY-SA 4.0",
+  "title": "Matcha latte in tall glass",
+  "source": "https://commons.wikimedia.org/wiki/File:Matcha_latte_in_tall_glass.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/strawberry-matcha-latte.jpg",
+  "item": "Strawberry Matcha Latte",
+  "author": "aenigmatēs",
+  "license": "CC BY 2.0",
+  "title": "Iced strawberry matcha latte, Work Club Locomotive",
+  "source": "https://www.flickr.com/photos/54264114@N06/54463127650",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/hojicha-latte.jpg",
+  "item": "Hojicha Latte",
+  "author": "Andy Li",
+  "license": "CC0",
+  "title": "Hojicha Latte - Rawlab Juice & Tea 2025-03-07",
+  "source": "https://commons.wikimedia.org/wiki/File:Hojicha_Latte_-_Rawlab_Juice_%26_Tea_2025-03-07.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/iced-chocolate.jpg",
+  "item": "Iced Chocolate",
+  "author": "Andy Li",
+  "license": "CC0",
+  "title": "Iced Chocolate - T @ Hove 2023-09-07",
+  "source": "https://commons.wikimedia.org/wiki/File:Iced_Chocolate_-_T_@_Hove_2023-09-07.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/oolong-cheese-foam.jpg",
+  "item": "Roasted Oolong Cheese Foam",
+  "author": "T.Tseng",
+  "license": "CC BY 2.0",
+  "title": "Cheese foam, oolong black tea",
+  "source": "https://www.flickr.com/photos/68147320@N02/45211452972",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/brown-sugar-cheese-foam.jpg",
+  "item": "Brown Sugar Cheese Foam Milk",
+  "author": "Vincent60030",
+  "license": "CC BY-SA 4.0",
+  "title": "Regiustea Cheese Brown Sugar",
+  "source": "https://commons.wikimedia.org/wiki/File:Regiustea_Cheese_Brown_Sugar.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/matcha-sea-salt-cream.jpg",
+  "item": "Matcha Sea Salt Cream",
+  "author": "MichaellaaRubio",
+  "license": "CC BY 4.0",
+  "title": "Matcha Latte with Seasalt Cream",
+  "source": "https://commons.wikimedia.org/wiki/File:Matcha_Latte_with_Seasalt_Cream.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/jasmine-salted-cream.jpg",
+  "item": "Jasmine Tea Salted Cream",
+  "author": "T.Tseng",
+  "license": "CC BY 2.0",
+  "title": "Sea salt Jasmine Tea: whole milk, house simple syrup, sea salt cream",
+  "source": "https://www.flickr.com/photos/68147320@N02/24012652515",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/iced-milk-coffee.jpg",
+  "item": "Vietnamese Iced Milk Coffee",
+  "author": "Charles Haynes",
+  "license": "CC BY-SA 2.0",
+  "title": "Ca Phe Sua Da",
+  "source": "https://www.flickr.com/photos/87232391@N00/4243251073",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/bac-xiu.jpg",
+  "item": "Bac Xiu White Coffee",
+  "author": "Phương Huy",
+  "license": "CC BY-SA 4.0",
+  "title": "Ly pặc xỉu sữa đá ở Q1 ng18th8n2022",
+  "source": "https://commons.wikimedia.org/wiki/File:Ly_p%E1%BA%B7c_x%E1%BB%89u_s%E1%BB%AFa_%C4%91%C3%A1_%E1%BB%9F_Q1_ng18th8n2022.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/salted-coffee.jpg",
+  "item": "Salted Cream Coffee",
+  "author": "Phương Huy",
+  "license": "CC BY-SA 4.0",
+  "title": "Ly cà phê muối ở Tân Phú ng14th5n2023 (4)",
+  "source": "https://commons.wikimedia.org/wiki/File:Ly_c%C3%A0_ph%C3%AA_mu%E1%BB%91i_%E1%BB%9F_T%C3%A2n_Ph%C3%BA_ng14th5n2023_(4).jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/egg-coffee.jpg",
+  "item": "Egg Coffee",
+  "author": "Baoothersks",
+  "license": "CC BY-SA 4.0",
+  "title": "Cà phê trứng (egg coffee)",
+  "source": "https://commons.wikimedia.org/wiki/File:C%C3%A0_ph%C3%AA_tr%E1%BB%A9ng_(egg_coffee).jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/coconut-coffee.jpg",
+  "item": "Coconut Coffee",
+  "author": "Bex.Walton",
+  "license": "CC BY 2.0",
+  "title": "Cong Caphe's coconut coffee",
+  "source": "https://www.flickr.com/photos/7831824@N04/26936397651",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/iced-latte.jpg",
+  "item": "Iced Latte",
+  "author": "Aos.1905",
+  "license": "CC BY-SA 4.0",
+  "title": "Iced caffe latte in a glass with a black straw",
+  "source": "https://commons.wikimedia.org/wiki/File:Iced_caffe_latte_in_a_glass_with_a_black_straw.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/black-coffee.jpg",
+  "item": "Iced Black Coffee",
+  "author": "Quercus acuta",
+  "license": "CC BY-SA 4.0",
+  "title": "Japanese iced coffee - 01",
+  "source": "https://commons.wikimedia.org/wiki/File:Japanese_iced_coffee_-_01.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/cappuccino.jpg",
+  "item": "Cappuccino",
+  "author": "Bex Walton",
+  "license": "CC BY 2.0",
+  "title": "Latte art - London Grind, London, UK",
+  "source": "https://commons.wikimedia.org/wiki/File:Latte_art_-_London_Grind,_London,_UK.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/mango-sunrise-smoothie.jpg",
+  "item": "Mango Sunrise Smoothie",
+  "author": "Vivekpat30",
+  "license": "CC BY-SA 4.0",
+  "title": "Fresh-mango-smoothie 01",
+  "source": "https://commons.wikimedia.org/wiki/File:Fresh-mango-smoothie_01.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/strawberry-yogurt-smoothie.jpg",
+  "item": "Strawberry Yogurt Smoothie",
+  "author": "Anidae",
+  "license": "CC BY-SA 4.0",
+  "title": "Strawberry smoothie with perls",
+  "source": "https://commons.wikimedia.org/wiki/File:Strawberry_smoothie_with_perls.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/avocado-smoothie.jpg",
+  "item": "Creamy Avocado Smoothie",
+  "author": "Andrew Turner",
+  "license": "CC BY 2.0",
+  "title": "Avocado Shake",
+  "source": "https://www.flickr.com/photos/51648834@N00/2881277421",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/coconut-pandan-slush.jpg",
+  "item": "Coconut Pandan Slush",
+  "author": "WordRidden",
+  "license": "CC BY 2.0",
+  "title": "Coconut shake",
+  "source": "https://www.flickr.com/photos/97844767@N00/2354713074",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/mixed-berry-yogurt.jpg",
+  "item": "Mixed Berry Yogurt",
+  "author": "User:Ɱ",
+  "license": "CC BY-SA 3.0",
+  "title": "Blueberry smoothie",
+  "source": "https://commons.wikimedia.org/wiki/File:Blueberry_smoothie.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/mango-pomelo-sago.jpg",
+  "item": "Mango Pomelo Sago",
+  "author": "chee.hong",
+  "license": "CC BY 2.0",
+  "title": "Mango Cream with Sago and Pomelo",
+  "source": "https://www.flickr.com/photos/40135642@N00/3285552727",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/cookies-cream-shake.jpg",
+  "item": "Cookies Cream Shake",
+  "author": "TheSpoonShadow",
+  "license": "CC BY 4.0",
+  "title": "Cookies and Cream Shake",
+  "source": "https://commons.wikimedia.org/wiki/File:Cookies_and_Cream_Shake.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/watermelon-juice.jpg",
+  "item": "Watermelon Juice",
+  "author": "Sikachu!",
+  "license": "CC BY 2.0",
+  "title": "Watermelon Juice",
+  "source": "https://www.flickr.com/photos/68535680@N00/4782853161",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/orange-juice.jpg",
+  "item": "Fresh Orange Juice",
+  "author": "Yu. Samoilov",
+  "license": "CC BY 2.0",
+  "title": "Orange Juice",
+  "source": "https://www.flickr.com/photos/110751683@N02/13638538444",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/sugarcane-juice.jpg",
+  "item": "Sugarcane Juice",
+  "author": "Fgnievinski",
+  "license": "CC BY-SA 4.0",
+  "title": "Glass of sugarcane juice",
+  "source": "https://commons.wikimedia.org/wiki/File:Glass_of_sugarcane_juice.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/fresh-coconut.jpg",
+  "item": "Fresh Coconut Water",
+  "author": "Crisco 1492",
+  "license": "CC BY-SA 3.0",
+  "title": "Coconut Drink, Pangandaran",
+  "source": "https://commons.wikimedia.org/wiki/File:Coconut_Drink,_Pangandaran.JPG",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/blue-lemonade.jpg",
+  "item": "Blue Lemonade",
+  "author": "Queen Asali",
+  "license": "CC BY-SA 4.0",
+  "title": "A glass of blue lemonade",
+  "source": "https://commons.wikimedia.org/wiki/File:A_glass_of_blue_lemonade.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/mint-lemonade.jpg",
+  "item": "Mint Lemonade",
+  "author": "axmai",
+  "license": "CC BY-SA 2.0",
+  "title": "Mint lemonade at Girafffe",
+  "source": "https://www.flickr.com/photos/17160135@N04/7664425292",
+  "site": "Flickr",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/black-pearls.jpg",
+  "item": "Brown Sugar Pearls",
+  "author": "Sophie",
+  "license": "CC BY 2.0",
+  "title": "Tapioca balls (4507369304)",
+  "source": "https://commons.wikimedia.org/wiki/File:Tapioca_balls_(4507369304).jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/egg-pudding.jpg",
+  "item": "Egg Pudding",
+  "author": "BokuAlec",
+  "license": "CC BY-SA 3.0",
+  "title": "Italian Creme Caramel",
+  "source": "https://commons.wikimedia.org/wiki/File:Italian_Creme_Caramel.JPG",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/lychee-jelly.jpg",
+  "item": "Lychee Jelly",
+  "author": "Judgefloro",
+  "license": "CC0",
+  "title": "09978jfCuisine Breads Fruits Baliuag Landmarks Bulacanfvf 27",
+  "source": "https://commons.wikimedia.org/wiki/File:09978jfCuisine_Breads_Fruits_Baliuag_Landmarks_Bulacanfvf_27.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/grass-jelly.jpg",
+  "item": "Grass Jelly",
+  "author": "Sjschen",
+  "license": "CC BY-SA 4.0",
+  "title": "GrassJellyBlocks",
+  "source": "https://commons.wikimedia.org/wiki/File:GrassJellyBlocks.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/cream-cheese-foam.jpg",
+  "item": "Cream Cheese Foam",
+  "author": "orangemania",
+  "license": "CC BY 2.0",
+  "title": "Intermède montréalais - cheese cream (funny top)",
+  "source": "https://www.flickr.com/photos/9304567@N08/6034483298",
+  "site": "Flickr",
+  "changes": "cropped to a square, brightened"
+ },
+ {
+  "file": "assets/photos/popping-boba.jpg",
+  "item": "Strawberry Popping Boba",
+  "author": "Coldsea.eu",
+  "license": "CC BY-SA 4.0",
+  "title": "Popping boba w Bubble Tea",
+  "source": "https://commons.wikimedia.org/wiki/File:Popping_boba_w_Bubble_Tea.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/red-bean.jpg",
+  "item": "Sweet Red Beans",
+  "author": "LAHN wui Hoezhong",
+  "license": "CC0",
+  "title": "GD 廣東 ZS 中山市 Zhongshan 石岐 ShiQi District 孫文西路步行區 SunWen West Road Pedestrian Zone shop 劉記 ",
+  "source": "https://commons.wikimedia.org/wiki/File:GD_%E5%BB%A3%E6%9D%B1_ZS_%E4%B8%AD%E5%B1%B1%E5%B8%82_Zhongshan_%E7%9F%B3%E5%B2%90_ShiQi_District_%E5%AD%AB%E6%96%87%E8%A5%BF%E8%B7%AF%E6%AD%A5%E8%A1%8C%E5%8D%80_SunWen_West_Road_Pedestrian_Zone_shop_%E5%8A%89%E8%A8%98_Liu_Kee_sweet_%E9%9B%99%E7%9A%AE%E5%A5%B6_white_milk_bowl_with_%E7%B4%85%E8%B1%86_red_bean_September_2024_R12S_03.jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ },
+ {
+  "file": "assets/photos/coffee-jelly.jpg",
+  "item": "Coffee Jelly",
+  "author": "Lombroso",
+  "license": "CC BY-SA 4.0",
+  "title": "Coffee jelly (2014-01-26)",
+  "source": "https://commons.wikimedia.org/wiki/File:Coffee_jelly_(2014-01-26).jpg",
+  "site": "Wikimedia Commons",
+  "changes": "cropped to a square, resized to 600 x 600"
+ }
+]

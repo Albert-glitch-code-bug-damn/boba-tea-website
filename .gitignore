@@ -1,0 +1,17 @@
+# Python leftovers (legacy Streamlit app)
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+legacy-streamlit/.streamlit/secrets.toml
+# Node / test tools (Playwright lives outside this folder, see README)
+node_modules/
+test-results/
+playwright-report/
+# Secrets and system files
+.env
+*.local.json
+.DS_Store
+Thumbs.db
+desktop.ini

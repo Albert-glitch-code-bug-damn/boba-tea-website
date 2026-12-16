@@ -1,0 +1,159 @@
+/* Fast checks with no browser: node tests/check.cjs
+   Each rule here guards against a flaw found while building the site, so it cannot come back. */
+const fs = require("fs"), path = require("path"), vm = require("vm"), crypto = require("crypto");
+const ROOT = path.resolve(__dirname, "..");
+const read = p => fs.readFileSync(path.join(ROOT, p), "utf8");
+let fails = 0;
+const ok = (cond, msg) => { if (!cond) { fails++; console.log("FAIL", msg); } };
+
+// Load the site's own scripts into a sandbox, like a browser would.
+const sandbox = { window: {}, console, TextEncoder, URLSearchParams };
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+for (const f of ["js/i18n.js", "data/menu.js", "data/demo-orders.js", "js/core.js"]) vm.runInContext(read(f), sandbox, { filename: f });
+const { I18N, Core, PEARLIE_MENU: menu, PEARLIE_DEMO_ORDERS: demo } = sandbox;
+
+const html = fs.readdirSync(ROOT).filter(f => f.endsWith(".html"));
+const js = [];
+(function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if (fs.statSync(path.join(ROOT, p)).isDirectory()) walk(p); else if (f.endsWith(".js") && !p.includes("vendor")) js.push(p); } })("js");
+
+// 1. Opening by double-click (file://) blocks fetch() and ES modules: never use them.
+for (const f of [...html, ...js]) {
+  const s = read(f);
+  ok(!/\bfetch\(/.test(s), `${f}: fetch() does not work on file://`);
+  ok(!/type=["']module["']|^\s*import\s/m.test(s), `${f}: ES modules do not work on file://`);
+}
+// 2. Only js/store.js may touch saved data (the rule that keeps the Supabase swap to one file).
+for (const f of js) if (!f.endsWith("store.js") && !f.endsWith("i18n.js")) ok(!/localStorage|sessionStorage/.test(read(f)), `${f}: storage access outside js/store.js`);
+// 3. Every local file an HTML page or the menu points to exists.
+for (const f of html) for (const m of read(f).matchAll(/(?:src|href)="([^"#?]+)"/g)) {
+  if (/^(https?:|mailto:|data:)/.test(m[1])) continue;
+  ok(fs.existsSync(path.join(ROOT, m[1])), `${f}: missing ${m[1]}`);
+}
+for (const f of html) ok(read(f).includes('src="js/chatbot.js"'), `${f}: the chat assistant is not on this page`);
+for (const f of js) for (const m of read(f).matchAll(/href="([a-z-]+\.html)/g)) ok(fs.existsSync(path.join(ROOT, m[1])), `${f}: link to missing ${m[1]}`);
+// 4. Text: both languages for every key, and every key used in code exists.
+for (const [k, v] of Object.entries(I18N.STRINGS)) ok(Array.isArray(v) && v.length === 2 && v[0] && v[1], `i18n ${k}: needs English and Vietnamese`);
+for (const f of js) for (const m of read(f).matchAll(/\bt\("([a-z0-9_]+)"[,)]/g)) ok(m[1] in I18N.STRINGS, `${f}: unknown text key ${m[1]}`);
+// 5. Menu data.
+const ids = new Set(), cats = new Set(menu.categories.map(c => c.id));
+for (const i of menu.items) {
+  ok(!ids.has(i.id), `duplicate item id ${i.id}`); ids.add(i.id);
+  ok(cats.has(i.category), `${i.id}: unknown category`);
+  ok(Number.isInteger(i.price) && i.price > 0, `${i.id}: price must be a whole number of dong`);
+  ok(i.name && i.name_vi && i.description && i.description_vi, `${i.id}: needs EN and VI name and description`);
+  ok(!i.art && !i.photo, `${i.id}: no drawings; the photo is always assets/photos/<id>.jpg`);
+  ok([0, 1, 2, 3].includes(i.caffeine) && typeof i.milk === "boolean" && i.taste.length && i.aka.length, `${i.id}: needs caffeine, milk, taste and aka (used by the filters and the assistant)`);
+  ok(i.category === "topping" || !/,|&|\band\b/i.test(i.name), `${i.id}: no comma, "&" or "and" in a drink name, the assistant splits orders there`);
+}
+// 5b. Photos: one per item, all the same square size, each with a credit or listed as still needed. Nothing unused.
+const jpegSize = f => { const b = fs.readFileSync(f); for (let p = 2; p < b.length;) { const m = b[p + 1]; if (m >= 0xC0 && m <= 0xCF && ![0xC4, 0xC8, 0xCC].includes(m)) return b.readUInt16BE(p + 7) + "x" + b.readUInt16BE(p + 5); p += 2 + b.readUInt16BE(p + 2); } return "not a JPEG"; };
+const needed = new Set([...read("docs/image-requests-v1.md").split("## Optional")[0].matchAll(/^\|.*`([a-z-]+)\.jpg` \|$/gm)].map(m => m[1]));
+const creditDoc = read("docs/image-credits-v2.md");
+for (const i of menu.items) {
+  const f = path.join(ROOT, "assets/photos", i.id + ".jpg");
+  if (!fs.existsSync(f)) { ok(false, `${i.id}: assets/photos/${i.id}.jpg is missing`); continue; }
+  const [w, h] = jpegSize(f).split("x").map(Number);
+  if (i.credit && i.credit.source) ok(w === 600 && h === 600, `${i.id}: photo is ${w}x${h}, not 600x600`); else ok(w >= 400 && h >= 400, `${i.id}: photo is too small or not a JPEG`);
+  ok(i.credit ? i.credit.author && i.credit.license && i.credit.title : needed.has(i.id), `${i.id}: needs a photo credit, or a row in docs/image-requests-v1.md`);
+  if (i.credit && i.credit.source) {
+    ok(!needed.has(i.id), `${i.id}: has a credit but is still listed in docs/image-requests-v1.md`);
+    ok(/^(CC0|CC BY(-SA)? \d\.\d|Public domain)/.test(i.credit.license), `${i.id}: licence "${i.credit.license}" is not an open one`);
+    ok(creditDoc.includes(`| ${i.id}.jpg |`), `${i.id}: missing in docs/image-credits-v2.md`);
+  }
+}
+for (const f of fs.readdirSync(path.join(ROOT, "assets/photos"))) ok(ids.has(f.replace(/\.jpg$/, "")), `assets/photos/${f} is not used by any menu item`);
+for (const f of js) ok(!/drinkSvg|toppingSvg|artFromColor/.test(read(f)), `${f}: drawn drinks are back`);
+for (const p of menu.promos) ok(/^[A-Z0-9]{3,15}$/.test(p.code) && ["percent", "fixed"].includes(p.kind), `promo ${p.code} invalid`);
+// 6. Demo orders: same as the JSON export, unique codes, every total adds up.
+ok(JSON.stringify(demo) === read("data/demo-orders.json"), "data/demo-orders.js and .json differ: rerun tools/make-demo-orders-v2.cjs");
+ok(demo.length === 687, `expected 687 demo orders, got ${demo.length}`);
+ok(new Set(demo.map(o => o.code)).size === demo.length, "duplicate demo order codes");
+for (const o of demo) {
+  ok(o.lines.reduce((s, l) => s + l.unit * l.qty, 0) === o.subtotal && o.subtotal - o.discount + o.deliveryFee === o.total, `${o.code}: totals do not add up`);
+  ok(o.lines.every(l => ids.has(l.id) && l.unit === Core.unitPrice(menu, l)), `${o.code}: unknown drink or old price, rerun tools/make-demo-orders-v2.cjs and raise DEMO_VERSION`);
+}
+const soldIds = new Set(demo.flatMap(o => o.lines.map(l => l.id)));
+for (const i of menu.items) if (i.category !== "topping") ok(soldIds.has(i.id), `${i.id}: not in the demo orders, so the dashboard never shows it`);
+// 7. Prices and promo maths (numbers worked out by hand from the menu).
+const promos = menu.promos.map(p => Object.assign({ active: true, min_subtotal: 0 }, p));
+ok(Core.unitPrice(menu, { id: "classic-pearl-milk-tea", size: "L", toppings: ["egg-pudding"] }) === 45000 + 8000 + 10000, "unit price L + pudding");
+const cart = [{ id: "classic-pearl-milk-tea", size: "M", sugar: 50, ice: "50%", toppings: [], qty: 2, note: "" },
+              { id: "mango-sunrise-smoothie", size: "L", sugar: 100, ice: "100%", toppings: ["black-pearls"], qty: 1, note: "" }]; // 90,000 + 75,000
+let tot = Core.totals(menu, promos, cart, "boba10", false);
+ok(tot.subtotal === 165000 && tot.discount === 16500 && tot.total === 148500, "BOBA10 on 165,000");
+tot = Core.totals(menu, promos, cart, "BOBA10", true);
+ok(tot.deliveryFee === 15000 && tot.total === 163500, "delivery fee under 150,000 after discount");
+tot = Core.totals(menu, promos, cart, "WELCOME20", true);
+ok(tot.discount === 20000 && tot.deliveryFee === 15000 && tot.total === 160000, "WELCOME20: 145,000 after discount is under 150,000, so the fee applies");
+tot = Core.totals(menu, promos, [cart[0]], "WELCOME20", false);
+ok(tot.discount === 0 && tot.promoError && tot.promoError[0] === "promo_min", "WELCOME20 needs 100,000");
+ok(Core.totals(menu, promos, cart, "NOPE", false).promoError[0] === "promo_invalid", "unknown code");
+ok(Core.totals(menu, promos.map(p => Object.assign({}, p, { active: false })), cart, "BOBA10", false).discount === 0, "switched-off code gives no discount");
+ok(Core.isValidPhone("0912 345 678") && Core.isValidPhone("+84912345678") && !Core.isValidPhone("0123456789") && !Core.isValidPhone("09123"), "phone check");
+ok(Object.keys(Core.validateCheckout({ name: "A", phone: "", mode: "delivery", address: "x" })).join() === "name,phone,address", "checkout errors");
+const at = Date.UTC(2026, 11, 9, 23, 0); // 23:00: closed, so tomorrow from 08:15
+const ps = Core.pickupSlots(menu, at);
+ok(ps.tomorrow && Core.hhmm(ps.slots[0]) === "08:15" && Core.hhmm(ps.slots[ps.slots.length - 1]) === "21:45", "pickup slots when closed");
+// 8. Sign-in hash: the fallback SHA-256 matches Node's, and the stored hash is the real login.
+for (const s of ["", "abc", "admin:Pearlie-Admin-2026", "x".repeat(200)])
+  ok(Core.sha256Hex(new TextEncoder().encode(s)) === crypto.createHash("sha256").update(s).digest("hex"), `sha256 fallback for length ${s.length}`);
+ok(read("js/store.js").includes(crypto.createHash("sha256").update("admin:Pearlie-Admin-2026").digest("hex")), "ADMIN_HASH does not match the documented login");
+ok(!/Pearlie-Admin-2026/.test(js.map(read).join("")), "plain password found in site code");
+// 9. GitHub drag-and-drop: under 100 files per upload batch, no file over 25 MB.
+const all = [];
+(function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : all.push(p); } })("");
+const site = all.filter(p => !p.startsWith("legacy-streamlit")), legacy = all.filter(p => p.startsWith("legacy-streamlit"));
+const photos = site.filter(p => p.startsWith("assets")), rest = site.filter(p => !p.startsWith("assets")); // the three upload batches in the README
+ok(photos.length < 100 && rest.length < 100 && legacy.length < 100, `upload batches too big: photos ${photos.length}, site ${rest.length}, legacy ${legacy.length}`);
+for (const p of all) ok(fs.statSync(path.join(ROOT, p)).size < 25e6, `${p} is over 25 MB`);
+
+// 10. Chat assistant: texts in both languages, honest label, and real conversations in English and Vietnamese.
+(async () => {
+const saved = { cart: [], promo: "" };
+sandbox.Store = { menuSync: () => menu, promosSync: () => promos, getCart: () => JSON.parse(JSON.stringify(saved.cart)), setCart: c => { saved.cart = c; }, getCartPromo: () => saved.promo, setCartPromo: c => { saved.promo = c; },
+  getOrder: async c => demo.find(o => o.code === c) || null };
+vm.runInContext(read("js/chatbot.js"), sandbox, { filename: "js/chatbot.js" });
+const Bot = sandbox.Chatbot, byId = Core.byId(menu);
+for (const [k, v] of Object.entries(Bot.TEXTS)) ok(v.length === 2 && v[0] && v[1], `chat text ${k}: needs English and Vietnamese`);
+ok(/not an AI/.test(Bot.TEXTS.sub[0]) && /không phải AI/.test(Bot.TEXTS.sub[1]), "the chat window must say it is not an AI (change this check when a real AI is connected)");
+const ask = async (text, st) => Bot.reply(text, st || Bot.newState());
+const cards = r => (r.cards || []).map(id => byId[id]);
+const all = (r, f) => cards(r).length > 0 && cards(r).every(f);
+async function recommends(text, rule, name) { const r = await ask(text); ok(all(r, rule), `chat "${text}": ${name || "wrong drinks"} -> ${r.cards} | ${r.text}`); }
+async function says(text, part) { const r = await ask(text); ok(part.test(r.text) && !r.unknown, `chat "${text}" -> ${r.text}`); }
+async function adds(text, want) { // want: [[id, qty, {other fields}], ...]
+  saved.cart = []; await ask(text);
+  ok(saved.cart.length === want.length && want.every(([id, qty, o], n) => { const l = saved.cart[n]; return l.id === id && l.qty === qty && Object.entries(o || {}).every(([k, v]) => JSON.stringify(l[k]) === JSON.stringify(v)); }), `chat "${text}" -> ${JSON.stringify(saved.cart)}`);
+}
+await recommends("recommend something fruity without caffeine", i => i.caffeine === 0 && i.taste.includes("fruity"));
+await recommends("gợi ý món béo không caffeine", i => i.caffeine === 0 && i.taste.includes("creamy"));
+await recommends("goi y mon trai cay duoi 45k", i => i.price <= 45000 && i.taste.includes("fruity"));
+await recommends("a hot drink under 50k", i => i.hot_ok !== false && i.price <= 50000);
+await recommends("đồ uống nóng", i => i.hot_ok !== false);
+await recommends("something without milk", i => i.milk === false);
+await recommends("coffee", i => i.category === "coffee");
+await recommends("sinh tố", i => i.category === "smoothie");
+await says("how much is the matcha latte?", /55,000/); await says("cà phê sữa đá giá bao nhiêu", /32,000/);
+await says("what toppings do you have", /Egg Pudding/); await says("có topping gì", /Trân châu đường đen/);
+await says("promo codes", /BOBA10[^]*WELCOME20/); await says("có mã giảm giá không", /BOBA10/);
+await says("how much is delivery", /15,000[^]*150,000/); await says("phí giao hàng bao nhiêu", /15,000/);
+await says("what time do you open", /08:00–22:00/); await says("mấy giờ đóng cửa", /08:00–22:00/);
+await says("how do I order", /checkout/i); await says("cách đặt hàng", /thanh toán/i);
+await says("can I change the sugar level", /0, 30, 50, 70/); await says("which drinks have caffeine", /caffeine/);
+await says("are you a real person", /not a person and not an AI/); await says("bạn có phải AI không", /không phải mô hình AI|cũng không phải/);
+await says("PL1500", /PL1500/); await says("tra đơn pl1500", /PL1500/);
+ok(/cannot find/.test((await ask("PL9999")).text), "chat: unknown order code");
+await adds("add 2 large matcha latte less sugar with pearls and a mango smoothie", [["uji-matcha-latte", 2, { size: "L", sugar: 50, toppings: ["black-pearls"] }], ["mango-sunrise-smoothie", 1]]);
+await adds("cho mình 2 trà đào cam sả size L ít đường ít đá", [["peach-orange-lemongrass-tea", 2, { size: "L", sugar: 50, ice: "50%" }]]);
+await adds("thêm 1 trà sữa khoai môn với trân châu trắng", [["taro-cloud-milk-tea", 1, { toppings: ["crystal-pearls"] }]]);
+await adds("add a cappuccino", [["cappuccino", 1, { ice: "Hot" }]]);
+await adds("add a cookies and cream shake", [["cookies-cream-shake", 1]]);
+await adds("add a hot avocado smoothie", [["avocado-smoothie", 1, { ice: "100%" }]]);
+for (const i of menu.items) if (i.category !== "topping") { await adds("Add " + i.name, [[i.id, 1]]); await adds("Thêm " + i.name_vi, [[i.id, 1]]); } // the "Add" buttons in the chat send exactly this
+for (const q of ["what is the capital of France", "asdfgh", "thời tiết ngày mai thế nào", "1+1"]) { const before = JSON.stringify(saved.cart), r = await ask(q); ok(r.unknown && r.chips.length >= 4 && JSON.stringify(saved.cart) === before, `chat must admit it does not understand "${q}" -> ${r.text}`); }
+{ const st = Bot.newState(); saved.cart = []; await ask("add a taro milk tea", st); await ask("undo", st); ok(saved.cart.length === 0, "chat: undo empties the cart again"); }
+
+console.log(fails ? `\n${fails} check(s) failed` : `All checks passed. Upload batches: ${rest.length} site files, ${photos.length} in assets, ${legacy.length} in legacy-streamlit.`);
+process.exit(fails ? 1 : 0);
+})();
