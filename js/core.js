@@ -134,6 +134,17 @@
   }
   /** Ice setting a drink starts with: "Hot" for cappuccino and egg coffee, otherwise full ice. */
   const defaultIce = item => item.serve === "Hot" && item.hot_ok !== false ? "Hot" : "100%";
+  const SUGAR = [0, 30, 50, 70, 100], ICE = ["0%", "30%", "50%", "70%", "100%", "Hot"];
+  /** A cart line suggested by the AI, checked against the menu: only known drinks, toppings and options get through.
+      Returns a clean line, or null. Used by the chat (js/chatbot.js) and by the server part (worker/). */
+  function cleanLine(menu, raw) {
+    const item = raw && menu.items.find(i => i.id === raw.id && i.category !== "topping");
+    if (!item || item.hidden) return null;
+    const tops = (Array.isArray(raw.toppings) ? raw.toppings : []).filter(t => menu.items.some(i => i.id === t && i.category === "topping" && !i.hidden));
+    const ice = ICE.includes(raw.ice) ? raw.ice : defaultIce(item), qty = Math.floor(Number(raw.qty));
+    return { id: item.id, size: raw.size === "L" ? "L" : "M", sugar: SUGAR.includes(raw.sugar) ? raw.sugar : 100, ice: ice === "Hot" && item.hot_ok === false ? "100%" : ice,
+             toppings: [...new Set(tops)], qty: qty >= 1 ? Math.min(qty, 20) : 1, note: "" };
+  }
   const SORTS = { menu: null, low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price };
 
   /* ---------- SHA-256 in plain JS, for browsers without crypto.subtle ---------- */
@@ -170,5 +181,5 @@
 
   window.Core = { nowVN, parseVN, fmtVN, hhmm, dayKey, dmy, vnd, byId, unitPrice, lineKey, addLine, findPromo, promoDiscount,
                   deliveryFee, totals, normalizePhone, isValidPhone, validateCheckout, pickupSlots, estimateReady,
-                  imageSrc, plain, FILTERS, passes, matchesText, SORTS, defaultIce, sha256Hex, SUGAR: [0, 30, 50, 70, 100], ICE: ["0%", "30%", "50%", "70%", "100%", "Hot"] };
+                  imageSrc, plain, FILTERS, passes, matchesText, SORTS, defaultIce, cleanLine, sha256Hex, SUGAR, ICE };
 })();

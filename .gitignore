@@ -9,7 +9,10 @@ legacy-streamlit/.streamlit/secrets.toml
 node_modules/
 test-results/
 playwright-report/
-# Secrets and system files
+# Secrets and system files (the Claude key lives only at Cloudflare, never in this folder)
+.dev.vars*
+.wrangler/
+.env.*
 .env
 *.local.json
 .DS_Store

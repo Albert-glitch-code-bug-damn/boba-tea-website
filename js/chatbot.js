@@ -1,41 +1,70 @@
 /* Pearlie helper: the chat button on every page. English and Vietnamese.
 
-   This is a RULE-BASED assistant, not an AI model. It looks for known words in the message, reads the
-   answer from data/menu.js (prices, hours, promo codes) and runs fully in the browser: no server, no key, no cost.
-   When it finds no known words it says so and offers buttons; it never guesses.
+   Two assistants share this window:
+   - The AI: a real Claude model. The browser talks only to the shop's own small server (folder worker/), which
+     holds the key and the limits. The AI can only SUGGEST things; box 1 lists every action the site will run, and each
+     one is checked against the menu first.
+   - The rules: look for known words and answer from data/menu.js, fully in the browser. They answer the fixed buttons, and
+     everything when the AI is off, busy or over its daily budget, or when the site is opened by double-click.
 
-   File map:  1 AI hook · 2 texts · 3 reading a message · 4 finding drinks · 5 answers · 6 chat window            */
+   File map:  1 AI · 2 texts · 3 reading a message · 4 finding drinks · 5 answers · 6 chat window            */
 (function () {
   "use strict";
 
   /* ======================================================================================================
-     1. CONNECT A REAL AI SERVICE HERE (optional, the only place to change)
-     1. Replace null with a function. It gets the customer's message and the facts to answer from:
-        facts = { language: "en" | "vi", menu, promos, cart, history: [{ who: "you" | "bot", text }] }
-        It returns plain text, or { text, cards: ["drink-id", ...] } to show drinks with an "Add" button,
-        or null to let the built-in rules answer.
-
-       const askAI = async (message, facts) => {
-         const r = await window.fetch ("https://YOUR-SERVER.example/chat", {
-           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, facts }) });
-         return (await r.json()).answer;
-       };
-
-     2. Set AI_FIRST to true if the AI should answer everything. With false it only answers what the rules below
-        do not understand. "Add ...", undo, order codes and promo codes always stay with the rules, because they change the
-        cart or read saved orders. If the service is down, the rules answer as they do today.
-
-     Never write an API key in this file: everyone who opens the website could read and use it. Keep the key on
-     your own small server (for example a Supabase Edge Function) and let that server call the AI service.
-     Then also change the texts "sub" and "bot" below, which tell customers that this is not an AI.
+     1. THE AI. To switch it off in the website: on: false. Limits and model: worker/wrangler.jsonc.
+     Never write an API key in this file: everyone who opens the website could read and use it.
      ====================================================================================================== */
-  const askAI = null, AI_FIRST = false;
-  async function fromAI(text, facts) {
-    if (!askAI) return null;
+  const AI = Object.assign({ on: true, url: "https://pearlie-chat.pearlie-chat.workers.dev/chat", timeout: 20000 }, window.PEARLIE_AI); // PEARLIE_AI: only set by the tests
+  const web = typeof location !== "undefined" && /^https?:$/.test(location.protocol); // a page opened by double-click may not call the server
+  let off = null; // { until, reason } after a failed call: the rules answer until then
+  const aiOn = () => !!(AI.on && AI.url && web && !(off && off.until > Date.now()));
+
+  /** Phone, card and e-mail numbers are taken out before a message leaves the browser. */
+  const mask = t => String(t).replace(/[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+/g, "[removed]").replace(/\b\d{4}([ -]?)\d{4}\1\d{4}\1\d{1,7}\b/g, "[removed]").replace(/(?:\+?84|\b0)(?:[ .-]?\d){9}\b/g, "[removed]");
+
+  /** Sends only what the AI needs: the message, the last few messages, the cart, active promo codes and admin changes to the menu. */
+  async function askAI(text, history, L) {
+    const menu = Store.menuSync(true), base = Core.byId(window.PEARLIE_MENU), prices = {}, hidden = [];
+    menu.items.forEach(i => { if (base[i.id]) { if (i.hidden) hidden.push(i.id); if (i.price !== base[i.id].price) prices[i.id] = i.price; } });
+    const body = { message: mask(text), lang: L, history: history.slice(-8).map(h => ({ who: h.who, text: mask(h.text).slice(0, 400) })), prices, hidden, promo: Store.getCartPromo(),
+      cart: Store.getCart().slice(0, 20).map(({ id, size, sugar, ice, toppings, qty }) => ({ id, size, sugar, ice, toppings, qty })),
+      promos: Store.promosSync().filter(p => p.active !== false).map(p => ({ code: p.code, kind: p.kind, value: p.value, min_subtotal: p.min_subtotal || 0 })) };
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), AI.timeout);
+    let a;
     try {
-      const a = await askAI(text, facts), r = typeof a === "string" ? { text: a } : a;
-      return r && r.text ? { text: String(r.text), cards: (r.cards || []).filter(id => facts.menu.items.some(i => i.id === id)) } : null;
-    } catch (e) { return null; } // service down: the rules answer
+      const r = await fetch(AI.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: stop.signal });
+      a = await r.json();
+    } catch (e) { a = { reason: "down" }; } finally { clearTimeout(timer); }
+    if (a && a.ok === true) { off = null; return a; }
+    if (a && a.reason === "refused") return null; // the AI declined this one message: the rules answer it
+    const reason = /^(visitor_minute|visitor_day|budget)$/.test(a && a.reason) ? a.reason : "down";
+    off = { reason, until: Date.now() + Math.min(Math.max(+(a && a.retry) || 60, 5), 3600) * 1000 };
+    return null;
+  }
+
+  /** The fixed list of things an AI answer can make the site do: show drinks, add checked drinks to the cart,
+      look up an order code, apply an active promo code, show a link to one of four pages. Anything else is ignored. */
+  const PAGES = { menu: ["l_menu", "menu.html"], cart: ["l_cart", "cart.html"], checkout: ["l_checkout", "checkout.html"], track: ["l_track", "track.html"] };
+  async function runAI(a, text, ix, L, st) {
+    let say1 = typeof a.reply === "string" ? a.reply.slice(0, 900).trim() : "";
+    const parts = [], chips = [], list = x => Array.isArray(x) ? x : [];
+    const codeIn = t => { const m = /\bpl\s*-?\s*(\d{3,6})\b/i.exec(t); return m && "PL" + m[1]; };
+    const code = codeIn(String(a.order || "")) || (codeIn(say1) && codeIn(text));
+    if (code) { const o = await orderInfo(code, ix, L, st); say1 = ""; parts.push(o.text); chips.push(...o.chips); } // what the site found, never what the AI says about an order
+    else if (codeIn(say1)) { say1 = say(L, "ask_code"); chips.push(link(L, "l_track", "track.html")); }
+    const wanted = list(a.add).slice(0, 6), lines = wanted.map(l => Core.cleanLine(ix.menu, l)).filter(Boolean);
+    if (lines.length) { const r = addLines({ lines, notes: [] }, ix, L, st); parts.push(r.text); chips.push(...r.chips); }
+    if (lines.length < wanted.length) { if (!lines.length) say1 = ""; parts.push(say(L, "add_failed")); }
+    const promo = Core.findPromo(Store.promosSync(), a.promo);
+    if (promo) { const r = applyPromo(promo, ix, L); if (!lines.length) { say1 = ""; chips.push(...r.chips); } parts.push(r.text); } // the site says what the code does, not the AI
+    else if (a.promo) { say1 = ""; parts.push(I18N.STRINGS.promo_invalid[L === "vi" ? 1 : 0].replace("{code}", String(a.promo).slice(0, 15))); chips.push(chip(L, "q_promo")); }
+    if (Object.prototype.hasOwnProperty.call(PAGES, a.page)) chips.push(link(L, ...PAGES[a.page]));
+    const cards = lines.length ? [] : [...new Set(list(a.drinks))].filter(id => ix.menu.items.some(i => i.id === id && i.category !== "topping")).slice(0, 3);
+    if (!say1 && !parts.length && !cards.length) return null;
+    const seen = new Set();
+    return { ai: true, text: [say1 || (parts.length ? "" : say(L, "rec", { why: "" }))].concat(parts).filter(Boolean).join("\n"), cards,
+             chips: chips.concat(chips.length > 2 ? [] : starters(L).slice(0, 4)).filter(c => !seen.has(c.t) && seen.add(c.t)) };
   }
 
   /* ---------- 2. texts: [English, Vietnamese] ---------- */
@@ -45,6 +74,17 @@
     open: ["Open chat", "Mở trò chuyện"], close: ["Close chat", "Đóng trò chuyện"], fab: ["Ask us", "Hỏi quán"],
     restart: ["Start over", "Bắt đầu lại"], ph: ["Ask about drinks, prices, orders…", "Hỏi về món, giá, đơn hàng…"],
     send: ["Send", "Gửi"], input: ["Your message", "Tin nhắn của bạn"], you: ["You", "Bạn"],
+    sub_ai: ["AI assistant (Claude). Answers can be wrong.", "Trợ lý AI (Claude). Câu trả lời có thể sai."],
+    note: ["An AI service reads your messages. Please do not type personal or payment details.", "Dịch vụ AI sẽ đọc tin nhắn. Vui lòng không nhập thông tin cá nhân hay thanh toán."],
+    note_rules: ["Please do not type personal or payment details.", "Vui lòng không nhập thông tin cá nhân hay thanh toán."],
+    hi_ai: ["Hi! I am Pearlie's AI assistant. Tell me what you feel like and I can suggest a drink, add it to your cart, or check an order. I can make mistakes, so please check your cart before you pay.",
+            "Chào bạn! Mình là trợ lý AI của Pearlie. Bạn thích uống gì cứ nói, mình gợi ý món, thêm vào giỏ hoặc tra đơn giúp. Mình có thể nhầm, nên bạn xem lại giỏ hàng trước khi thanh toán nhé."],
+    typing: ["Writing an answer…", "Đang trả lời…"],
+    off_down: ["The AI assistant cannot be reached right now, so the simple rule-based assistant is answering.", "Hiện không kết nối được trợ lý AI, nên trợ lý theo quy tắc đơn giản sẽ trả lời."],
+    off_budget: ["The AI assistant has used up its budget for today, so the simple rule-based assistant is answering.", "Trợ lý AI đã dùng hết ngân sách hôm nay, nên trợ lý theo quy tắc đơn giản sẽ trả lời."],
+    off_visitor_minute: ["That was a lot of messages in a short time. The AI assistant is back within a minute; until then the simple rule-based assistant is answering.", "Bạn nhắn hơi nhanh. Trợ lý AI sẽ quay lại trong vòng một phút; trong lúc chờ, trợ lý theo quy tắc đơn giản sẽ trả lời."],
+    off_visitor_day: ["You have reached today's number of messages for the AI assistant, so the simple rule-based assistant is answering.", "Bạn đã dùng hết số tin nhắn với trợ lý AI hôm nay, nên trợ lý theo quy tắc đơn giản sẽ trả lời."],
+    add_failed: ["I could not add everything: an item is not on the menu. Please pick it on the menu page.", "Mình không thêm được hết: có món không nằm trong thực đơn. Bạn chọn ở trang thực đơn giúp mình nhé."],
     hi: ["Hi! I can suggest a drink, add it to your cart, or check an order. I follow simple rules and I am not an AI, so short questions work best.",
          "Chào bạn! Mình có thể gợi ý món, thêm vào giỏ hoặc tra đơn. Mình trả lời theo quy tắc có sẵn, không phải AI, nên câu hỏi ngắn sẽ dễ hiểu nhất."],
     bot: ["I am a rule-based assistant, not a person and not an AI model. I match words in your message and answer from the shop's menu data.",
@@ -436,7 +476,31 @@
   }
   const promoLine = (p, L) => say(L, p.kind === "percent" ? "p_pct" : "p_fix", { code: p.code, n: p.value, amount: Core.vnd(p.value) }) + (p.min_subtotal ? say(L, "p_min", { amount: Core.vnd(p.min_subtotal) }) : "");
 
-  async function reply(text, st, history) {
+  const AI_CHIPS = ["q_rec", "q_nocaf", "q_cheap", "q_fruity", "q_creamy", "q_hot", "q_more", "q_cheaper"]; // these buttons ask for ideas, so the AI answers them
+  /** Messages with one exact meaning stay with the rules: instant, free and never misread. */
+  function forRules(text, st, button) {
+    if (button && !AI_CHIPS.some(k => TX[k].includes(text))) return true;
+    if (st.wait && (st.wait.kind === "code" ? /^\D*\d{4,6}\D*$/ : /^\s*[1-4]\s*$/).test(text)) return true;
+    return /^\s*pl\s*-?\s*\d{3,6}\s*$/i.test(text) || (!!st.undo && words(text).length <= 4 && has(words(text), W.undo));
+  }
+  /** One answer. history: earlier messages [{ who: "you" | "bot", text }]. button: the text came from a button. */
+  async function reply(text, st, history, button) {
+    const L = langOf(text, words(text));
+    if (aiOn() && words(text).length && !forRules(text, st, button)) {
+      const a = await askAI(text, history || [], L);
+      const r = a && await runAI(a, text, index(), L, st);
+      if (r) return r;
+    }
+    const told = off && st.told === off.until, r = await rulesReply(text, st);
+    if (AI.on && web && off && off.until > Date.now() && !told) { st.told = off.until; r.text = say(L, "off_" + off.reason) + "\n\n" + r.text; }
+    return r;
+  }
+  function applyPromo(p, ix, L) {
+    const tot = Core.totals(ix.menu, Store.promosSync().filter(x => x.active !== false), Store.getCart(), p.code, false);
+    Store.setCartPromo(p.code);
+    return { text: tot.discount ? say(L, "p_ok", { code: p.code, d: Core.vnd(tot.discount) }) : say(L, "p_wait", { code: p.code, min: Core.vnd(Math.max(p.min_subtotal || 0, 1000)) }), chips: [link(L, "l_cart", "cart.html"), chip(L, "q_rec")] };
+  }
+  async function rulesReply(text, st) {
     text = text.replace(/\bcookies?\s*(?:and|&|n|'n')\s*cream\b/gi, "cookies cream"); // the only drink name people write with "and"
     const ix = index(), raw = words(text), toks = fixTypos(raw, ix), L = langOf(text, raw);
     const H = list => has(toks, list), wait = st.wait;
@@ -461,11 +525,7 @@
 
     // --- promo codes ---
     const promos = Store.promosSync().filter(p => p.active !== false), named = promos.find(p => toks.includes(p.code.toLowerCase()));
-    if (named && H(W.use)) {
-      const tot = Core.totals(ix.menu, promos, Store.getCart(), named.code, false);
-      Store.setCartPromo(named.code);
-      return { text: tot.discount ? say(L, "p_ok", { code: named.code, d: Core.vnd(tot.discount) }) : say(L, "p_wait", { code: named.code, min: Core.vnd(Math.max(named.min_subtotal || 0, 1000)) }), chips: [link(L, "l_cart", "cart.html"), chip(L, "q_rec")] };
-    }
+    if (named && H(W.use)) return applyPromo(named, ix, L);
     if (H(W.how)) return { text: say(L, "how"), chips: [chip(L, "q_rec"), link(L, "l_menu", "menu.html")] };
     if (H(W.cancel)) return { text: say(L, "cancel"), chips: [chip(L, "q_track"), link(L, "l_cart", "cart.html")] };
     if (named || H(W.promo)) {
@@ -497,8 +557,6 @@
       if (H(W.checkout) || H(W.pay)) return { text: say(L, "pay"), chips: [link(L, "l_checkout", "checkout.html"), chip(L, "q_promo")] };
     }
 
-    const facts = { language: L, menu: m, promos, cart: Store.getCart(), history: history || [] };
-    if (AI_FIRST && !H(W.add)) { const a = await fromAI(text, facts); if (a) return Object.assign({ chips: starters(L) }, a); }
     // --- one drink: price, hot, caffeine, milk, add, or general information ---
     const asksRec = H(W.rec), w = wishOf(text, toks, ix);
     const asksWhich = list => ({ many: list.map(x => x.id).slice(0, 4) });
@@ -552,11 +610,9 @@
     if (H(W.more)) return recommend(w, ix, L, st, true);
 
     // --- not understood: say so, offer choices, never guess ---
-    const ai = await fromAI(text, facts);
-    if (ai) return Object.assign({ chips: starters(L) }, ai);
     return { text: say(L, "unknown"), chips: starters(L), unknown: true };
   }
-  window.Chatbot = { reply, newState, TEXTS: TX };
+  window.Chatbot = { reply, newState, aiOn, mask, TEXTS: TX };
   if (typeof document === "undefined") return; // tests/check.cjs runs the part above without a page
 
   /* ---------- 6. chat window ---------- */
@@ -572,6 +628,7 @@
         <button type="button" id="chat-new" class="linkbtn"></button><button type="button" id="chat-x">×</button></header>
       <div id="chat-log" role="log" aria-live="polite" tabindex="0"></div>
       <form id="chat-form"><label for="chat-in" class="visually-hidden"></label><input id="chat-in" type="text" maxlength="200" autocomplete="off" enterkeyhint="send"><button class="btn small" type="submit"></button></form>
+      <p id="chat-note"></p>
     </section>`;
   document.body.appendChild(root);
   const q = s => root.querySelector(s), fab = q("#chat-fab"), panel = q("#chat-panel"), log = q("#chat-log"), input = q("#chat-in");
@@ -579,7 +636,7 @@
   function labels() {
     const L = lang();
     fab.querySelector("span").textContent = say(L, "fab"); fab.setAttribute("aria-label", say(L, "open"));
-    q("#chat-title").textContent = say(L, "title"); q("#chat-sub").textContent = say(L, "sub"); q("#chat-new").textContent = say(L, "restart");
+    q("#chat-title").textContent = say(L, "title"); q("#chat-sub").textContent = say(L, aiOn() ? "sub_ai" : "sub"); q("#chat-note").textContent = say(L, aiOn() ? "note" : "note_rules"); q("#chat-new").textContent = say(L, "restart");
     q("#chat-x").setAttribute("aria-label", say(L, "close")); q("#chat-form label").textContent = say(L, "input"); input.placeholder = say(L, "ph"); q("#chat-form button").textContent = say(L, "send");
     log.setAttribute("aria-label", say(L, "title"));
   }
@@ -597,7 +654,7 @@
     if (all.length) log.scrollTop = lastYou ? lastYou.offsetTop - 8 : log.scrollHeight; // show the newest answer from its start
   }
   const keep = () => { chat.msgs = chat.msgs.slice(-30); Store.setChat(chat); };
-  function hello() { const L = lang(); chat = { open: true, msgs: [{ who: "bot", L, text: say(L, "hi"), chips: starters(L) }], st: newState() }; }
+  function hello() { const L = lang(); chat = { open: true, msgs: [{ who: "bot", L, text: say(L, aiOn() ? "hi_ai" : "hi"), chips: starters(L) }], st: newState() }; }
   function open(on, focus) {
     if (on && !chat.msgs.length) hello();
     chat.open = on; panel.hidden = !on; fab.setAttribute("aria-expanded", String(on)); root.classList.toggle("open", on);
@@ -605,24 +662,28 @@
     keep();
     if (focus) (on ? input : fab).focus();
   }
-  async function send(text) {
+  async function send(text, button) {
     text = text.trim();
     if (!text || busy) return;
     busy = true;
+    const mine = chat, history = chat.msgs.map(m => ({ who: m.who, text: m.text }));
     chat.msgs.push({ who: "you", text });
+    draw();
+    log.insertAdjacentHTML("beforeend", `<div class="typing"><span class="visually-hidden">${esc(say(lang(), "typing"))}</span><i></i><i></i><i></i></div>`);
     let r;
-    try { r = await reply(text, chat.st, chat.msgs.map(m => ({ who: m.who, text: m.text }))); } catch (e) { console.error(e); r = { text: say(lang(), "unknown"), chips: starters(lang()) }; }
-    chat.msgs.push({ who: "bot", L: langOf(text, words(text)), text: r.text, cards: r.cards, chips: r.chips });
+    try { r = await reply(text, chat.st, history, button); } catch (e) { console.error(e); r = { text: say(lang(), "unknown"), chips: starters(lang()) }; }
     busy = false;
-    draw(); keep();
+    if (mine !== chat) return; // "Start over" was pressed while the answer was on its way
+    chat.msgs.push({ who: "bot", L: langOf(text, words(text)), text: r.text, cards: r.cards, chips: r.chips });
+    labels(); draw(); keep();
   }
   fab.onclick = () => open(true, true);
   q("#chat-x").onclick = () => open(false, true);
   q("#chat-new").onclick = () => { hello(); draw(); keep(); input.focus(); };
-  q("#chat-form").addEventListener("submit", e => { e.preventDefault(); const v = input.value; input.value = ""; send(v); });
+  q("#chat-form").addEventListener("submit", e => { e.preventDefault(); if (busy) return; const v = input.value; input.value = ""; send(v); }); // while an answer is on its way, typed text stays in the box
   log.addEventListener("click", e => {
     const b = e.target.closest("[data-say]");
-    if (b) { send(b.dataset.say).then(() => { if (!window.matchMedia("(pointer: coarse)").matches) input.focus(); }); return; }
+    if (b) { send(b.dataset.say, true).then(() => { if (!window.matchMedia("(pointer: coarse)").matches) input.focus(); }); return; }
     if (e.target.closest("a") && window.innerWidth < 700) { chat.open = false; keep(); } // on a phone the chat would cover the page it leads to
   });
   panel.addEventListener("keydown", e => { if (e.key === "Escape") open(false, true); });

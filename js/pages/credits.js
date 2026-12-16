@@ -11,8 +11,8 @@
     const items = window.PEARLIE_MENU.items, vi = I18N.lang === "vi";
     document.getElementById("main").innerHTML = `
       <h1>${vi ? "Nguồn ảnh" : "Photo credits"}</h1>
-      <p class="lead">${vi ? "Ảnh thật từ Wikimedia Commons và Flickr theo giấy phép mở, đã cắt vuông (ảnh kem phô mai được làm sáng thêm). Thương hiệu trên ly thuộc về chủ sở hữu và không liên quan đến Pearlie."
-        : "Real photos from Wikimedia Commons and Flickr under open licences, cropped to a square (the cheese foam photo was also brightened). Brands on some cups belong to their owners and have no link to Pearlie."}</p>
+      <p class="lead">${vi ? "Ảnh thật từ Wikimedia Commons và Flickr theo giấy phép mở, đã cắt vuông (ảnh kem phô mai được làm sáng thêm). Hai món topping, Trân châu trắng và Nha đam, là ảnh do AI (ChatGPT) tạo. Thương hiệu trên ly thuộc về chủ sở hữu và không liên quan đến Pearlie."
+        : "Real photos from Wikimedia Commons and Flickr under open licences, cropped to a square (the cheese foam photo was also brightened). Two toppings, White Crystal Pearls and Aloe Vera, are pictures made with AI (ChatGPT). Brands on some cups belong to their owners and have no link to Pearlie."}</p>
       <div class="panel"><div class="tbl-scroll" style="max-height:none"><table class="ctable">
         <thead><tr><th></th><th>${vi ? "Món" : "Item"}</th><th>${vi ? "Ảnh gốc" : "Original photo"}</th><th>${vi ? "Tác giả" : "Author"}</th><th>${vi ? "Giấy phép" : "Licence"}</th></tr></thead><tbody>
         ${items.map(i => { const c = i.credit, u = c && licenceUrl(c.license || ""); return `<tr><td>${UI.photo(i, 44)}</td>

@@ -20,7 +20,7 @@ const js = [];
 // 1. Opening by double-click (file://) blocks fetch() and ES modules: never use them.
 for (const f of [...html, ...js]) {
   const s = read(f);
-  ok(!/\bfetch\(/.test(s), `${f}: fetch() does not work on file://`);
+  ok(!/\bfetch\((?!AI\.url,)/.test(s), `${f}: fetch() does not work on file:// (only the call to the AI server is allowed, and it is skipped there)`);
   ok(!/type=["']module["']|^\s*import\s/m.test(s), `${f}: ES modules do not work on file://`);
 }
 // 2. Only js/store.js may touch saved data (the rule that keeps the Supabase swap to one file).
@@ -102,11 +102,23 @@ ok(read("js/store.js").includes(crypto.createHash("sha256").update("admin:Pearli
 ok(!/Pearlie-Admin-2026/.test(js.map(read).join("")), "plain password found in site code");
 // 9. GitHub drag-and-drop: under 100 files per upload batch, no file over 25 MB.
 const all = [];
-(function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : all.push(p); } })("");
+(function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules", ".wrangler"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : all.push(p); } })("");
 const site = all.filter(p => !p.startsWith("legacy-streamlit")), legacy = all.filter(p => p.startsWith("legacy-streamlit"));
 const photos = site.filter(p => p.startsWith("assets")), rest = site.filter(p => !p.startsWith("assets")); // the three upload batches in the README
 ok(photos.length < 100 && rest.length < 100 && legacy.length < 100, `upload batches too big: photos ${photos.length}, site ${rest.length}, legacy ${legacy.length}`);
 for (const p of all) ok(fs.statSync(path.join(ROOT, p)).size < 25e6, `${p} is over 25 MB`);
+
+// 9b. No key or secret in any file, and the files that could hold one are kept out of git.
+const SECRET = /sk-ant-[a-z0-9]+-[\w-]{20,}|\b(?:ANTHROPIC_API_KEY|CLOUDFLARE_API_TOKEN)["']?\s*[:=]\s*["']?[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
+for (const p of all) if (!/\.(jpe?g|png|ico|woff2?)$/i.test(p)) ok(!SECRET.test(read(p)), `${p}: looks like it contains a key or secret`);
+for (const p of all) ok(!/(^|[\\/])\.(dev\.vars|env)/.test(p), `${p}: a secrets file must not be in this folder`);
+for (const l of ["node_modules/", ".dev.vars*", ".wrangler/", ".env"]) ok(read(".gitignore").split(/\r?\n/).includes(l), `.gitignore: ${l} is missing`);
+// 9c. The one check between an AI answer and the cart.
+const cl = raw => Core.cleanLine(menu, raw);
+ok(cl({ id: "not-a-drink" }) === null && cl({ id: "constructor" }) === null && cl({ id: "egg-pudding" }) === null && cl(null) === null, "cleanLine: only real drinks");
+ok(JSON.stringify(cl({ id: "avocado-smoothie", size: "XXL", sugar: 7, ice: "Hot", toppings: ["egg-pudding", "egg-pudding", "gold", 5], qty: 9999, price: 1, note: "<b>" })) ===
+  JSON.stringify({ id: "avocado-smoothie", size: "M", sugar: 100, ice: "100%", toppings: ["egg-pudding"], qty: 20, note: "" }), "cleanLine: wrong options become normal ones, extra fields are dropped");
+ok(Core.cleanLine({ items: [{ id: "x", category: "coffee", hidden: true }] }, { id: "x" }) === null, "cleanLine: hidden drinks cannot be added");
 
 // 10. Chat assistant: texts in both languages, honest label, and real conversations in English and Vietnamese.
 (async () => {
@@ -116,7 +128,11 @@ sandbox.Store = { menuSync: () => menu, promosSync: () => promos, getCart: () =>
 vm.runInContext(read("js/chatbot.js"), sandbox, { filename: "js/chatbot.js" });
 const Bot = sandbox.Chatbot, byId = Core.byId(menu);
 for (const [k, v] of Object.entries(Bot.TEXTS)) ok(v.length === 2 && v[0] && v[1], `chat text ${k}: needs English and Vietnamese`);
-ok(/not an AI/.test(Bot.TEXTS.sub[0]) && /không phải AI/.test(Bot.TEXTS.sub[1]), "the chat window must say it is not an AI (change this check when a real AI is connected)");
+ok(/not an AI/.test(Bot.TEXTS.sub[0]) && /không phải AI/.test(Bot.TEXTS.sub[1]), "while the rules answer, the chat window must say it is not an AI");
+for (const k of ["sub_ai", "hi_ai"]) ok(/\bAI\b/.test(Bot.TEXTS[k][0]) && /\bAI\b/.test(Bot.TEXTS[k][1]), `chat text ${k} must say that an AI answers`);
+ok(/personal or payment/.test(Bot.TEXTS.note[0]) && /wrong/.test(Bot.TEXTS.sub_ai[0]), "the chat window must warn about wrong answers and personal details");
+ok(!Bot.aiOn(), "opened by double-click the AI is off");
+ok(Bot.mask("call 0912 345 678 or +84912345678, a.b@c.vn, 4111 1111 1111 1111; PL1688, 45.000 to 52.000, 2 cups") === "call [removed] or [removed], [removed], [removed]; PL1688, 45.000 to 52.000, 2 cups", "phone, card and e-mail are removed before sending: " + Bot.mask("call 0912 345 678 or +84912345678, a.b@c.vn, 4111 1111 1111 1111; PL1688, 45.000 to 52.000, 2 cups"));
 const ask = async (text, st) => Bot.reply(text, st || Bot.newState());
 const cards = r => (r.cards || []).map(id => byId[id]);
 const all = (r, f) => cards(r).length > 0 && cards(r).every(f);

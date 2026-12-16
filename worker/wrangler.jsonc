@@ -1,0 +1,22 @@
+// Settings of the chat server (Cloudflare Worker). After a change, run:  npm run deploy   (in this folder)
+// The Claude API key is NOT here and must never be. It is stored at Cloudflare with:  npm run key
+{
+  "name": "pearlie-chat",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "AI_ON": "yes",                  // "no" = switch the AI off; the site then uses its rule-based assistant
+    "ALLOWED_ORIGINS": "https://albert-glitch-code-bug-damn.github.io", // websites that may call it, separated by commas
+    "DAILY_BUDGET_USD": "0.20",      // the most all visitors together can spend per day (Vietnam time), in US dollars
+    "PER_MINUTE": "6",               // messages per visitor per minute
+    "PER_DAY": "40",                 // messages per visitor per day
+    "MODEL": "claude-haiku-5-5",     // if you change the model, change its prices on the next lines too
+    "PRICE_IN": "0.10",              // US dollars per million input tokens
+    "PRICE_OUT": "0.50",             // US dollars per million output tokens
+    "EFFORT": "low"                  // low = cheapest and fastest; medium or high think longer
+  },
+  "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "Guard" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Guard"] }]
+}

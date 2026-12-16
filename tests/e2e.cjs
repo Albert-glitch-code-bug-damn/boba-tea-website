@@ -18,6 +18,7 @@ const check = (cond, msg) => { results.push((cond ? "ok   " : "FAIL ") + msg); i
 
 async function newPage(browser, width, height) {
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: width < 600 ? 2 : 1, acceptDownloads: true });
+  await ctx.addInitScript(() => { window.PEARLIE_AI = { on: false }; }); // here the rule-based assistant is tested; the AI has its own test, tests/ai.cjs
   const page = await ctx.newPage();
   page.errors = [];
   page.on("console", m => { if (m.type() === "error") page.errors.push(m.text()); });
@@ -286,7 +287,6 @@ async function setLang(page, lang) {
     await askIn(p, T.rec);
     const ids = await p.$$eval(".chat-card a", as => as.map(a => new URL(a.href).searchParams.get("id")));
     check(ids.length === 3 && await p.evaluate(l => l.every(id => PEARLIE_MENU.items.find(i => i.id === id).caffeine === 0), ids), at + "recommends 3 caffeine-free drinks " + ids);
-    if (tag === "phone" && lang === "en") await p.screenshot({ path: path.join(SHOTS, "7-chat-phone.png") });
     check((await askIn(p, T.add)).includes(T.added) && (await p.textContent(".count")).trim() === "3", at + "adds 3 drinks to the cart");
     check((await askIn(p, T.order)).includes("PL1500"), at + "finds order PL1500");
     const sorry = await askIn(p, T.unknown), chips = (await p.$$(".cchip")).length;
@@ -300,7 +300,6 @@ async function setLang(page, lang) {
     if (tag === "desktop") {
       await askIn(p, lang === "vi" ? "hoàn tác" : "undo");
       check((await askIn(p, lang === "vi" ? "dùng mã WELCOME20" : "use WELCOME20")).includes("20,000 ₫"), at + "applies a promo code");
-      if (lang === "vi") await p.screenshot({ path: path.join(SHOTS, "8-chat-desktop-vi.png") });
       await p.goto(BASE + "menu.html"); check(await p.isVisible("#chat-panel") && (await p.$$(".msg.you")).length > 5, at + "conversation stays open on the next page");
       await p.keyboard.press("Tab"); await p.focus("#chat-in"); await p.keyboard.press("Escape"); check(!(await p.isVisible("#chat-panel")), at + "Escape closes it");
       // Worked out by hand: 2 × 39,000 + (39,000 + 8,000 size L) = 125,000; minus 20,000; delivery 15,000 because 105,000 is under 150,000.
