@@ -181,4 +181,4 @@ legacy-streamlit/      the first version (Python + Streamlit), kept unchanged
 55 real photos from Wikimedia Commons and Flickr under open licences; authors and licences are on the site's
 **Photo credits** page and in [docs/image-credits-v2.md](docs/image-credits-v2.md). Some cups show another shop's brand; they
 belong to their owners. Two toppings (white pearls, aloe vera) show pictures made with
-AI (ChatGPT), labelled as such. Photos that could be a closer match: [docs/image-requests-v1.md](docs/image-requests-v1.md) wait for a photo: [docs/image-requests-v1.md](docs/image-requests-v1.md).
+AI (ChatGPT), labelled as such. Photos that could be a closer match: [docs/image-requests-v1.md](docs/image-requests-v1.md).

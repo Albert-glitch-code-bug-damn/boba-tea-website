@@ -296,7 +296,7 @@ async function setLang(page, lang) {
     const add = p.locator(".chat-card .btn").first(); await add.click();
     await p.waitForFunction(() => document.querySelector(".count").textContent.trim() === "4"); check(true, at + "the Add button on a suggestion works");
     check(await overflowX(p) <= 1, at + "no sideways scrolling");
-    check(await p.evaluate(() => { const a = document.querySelector("#chat-panel"), r = a.getBoundingClientRect(), h = document.querySelector("#chat-x").getBoundingClientRect(), f = document.querySelector("#chat-form").getBoundingClientRect(); return a.scrollTop === 0 && h.top >= r.top && Math.abs(f.bottom - r.bottom) < 3; }), at + "title bar and close button stay in view after a long chat");
+    check(await p.evaluate(() => { const a = document.querySelector("#chat-panel"), r = a.getBoundingClientRect(), h = document.querySelector("#chat-x").getBoundingClientRect(), f = document.querySelector("#chat-note").getBoundingClientRect(); return a.scrollTop === 0 && h.top >= r.top && Math.abs(f.bottom - r.bottom) < 3; }), at + "title bar and close button stay in view after a long chat");
     if (tag === "desktop") {
       await askIn(p, lang === "vi" ? "hoàn tác" : "undo");
       check((await askIn(p, lang === "vi" ? "dùng mã WELCOME20" : "use WELCOME20")).includes("20,000 ₫"), at + "applies a promo code");
