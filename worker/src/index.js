@@ -63,7 +63,9 @@ export default {
       if (e instanceof Anthropic.APIError && e.status) await guard.settle(day, reserve, 0);
       return refuse(502, "down", 60);
     }
-    await guard.settle(day, reserve, cost(msg.usage, env));
+    const spent = cost(msg.usage, env);
+    await guard.settle(day, reserve, spent);
+    console.log(`answered, $${(spent / 1e6).toFixed(6)}`); // only the cost, never the message
     if (msg.stop_reason === "refusal") return send(200, { ok: false, reason: "refused" });
     const block = msg.content.find(b => b.type === "text"), answer = msg.stop_reason === "end_turn" && block ? checkAnswer(block.text) : null;
     return answer ? send(200, { ok: true, ...answer }) : send(200, { ok: false, reason: "refused" });

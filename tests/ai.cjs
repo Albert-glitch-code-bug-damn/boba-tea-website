@@ -35,7 +35,7 @@ function claude(m) {
 }
 const fakeClaude = http.createServer((q, r) => { let b = ""; q.on("data", d => b += d); q.on("end", async () => {
   const body = JSON.parse(b), text = body.messages[0].content, m = /<newest_message>\n([^]*)\n<\/newest_message>/.exec(text)[1];
-  seen.push({ body, text, m, headers: q.headers, key: q.headers["x-api-key"] });
+  seen.push({ body, text, m, headers: q.headers, key: q.headers["x-api-key"] || String(q.headers.authorization).replace("Bearer ", "") });
   if (delay) await sleep(delay);
   const a = claude(m), out = a === 500 ? { type: "error", error: { type: "api_error", message: "x" } } : { id: "msg_1", type: "message", role: "assistant", model: body.model, usage,
     stop_reason: a === "refusal" ? "refusal" : "end_turn", stop_sequence: null, content: a === "refusal" ? [] : [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text: a }] };
@@ -130,7 +130,8 @@ const post = async (w, body, o) => { o = o || {}; const r = await fetch(w.base +
     a = await ask(p, "please use WELCOME20, my phone is 0912 345 678"); check(/20,000 ₫/.test(a) && !/99,000/.test(a) && await p.evaluate(() => Store.getCartPromo()) === "WELCOME20", at + "applies an active promo code " + a);
     check(seen[seen.length - 1].m.includes("[removed]") && !seen[seen.length - 1].text.includes("345"), at + "a phone number never leaves the browser");
     a = await ask(p, "use FREE100"); check(/FREE100/.test(a) && !/free!/.test(a) && await p.evaluate(() => Store.getCartPromo()) === "WELCOME20", at + "a made-up promo code is not applied " + a);
-    check(seen[seen.length - 1].text.includes("Answer in: " + "English") && seen.find(x => x.m === T.vi.q || lang === "en") && (lang === "en" || seen.find(x => x.m === T.vi.q).text.includes("Answer in: Vietnamese")), at + "the language of the message is passed on");
+    const langSent = m => (/Answer in: (\w+)/.exec(seen.filter(x => x.m === m).pop().text) || [])[1];
+    check(langSent(t.q) === (lang === "vi" ? "Vietnamese" : "English") && langSent("tell me about a fake order") === "English", at + "the language of each message is passed on, whatever language the page is in");
     await p.click(".chat-card .btn"); await p.waitForFunction(() => document.querySelector(".count").textContent.trim() === "4"); check(true, at + "the Add button works");
     check(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && (() => { const a = document.querySelector("#chat-panel").getBoundingClientRect(), h = document.querySelector("#chat-x").getBoundingClientRect(), f = document.querySelector("#chat-note").getBoundingClientRect(); return h.top >= a.top && f.bottom <= a.bottom + 1 && f.height > 10; })()), at + "title bar and warning stay in view");
     check(!p.errors.length, at + "no console errors " + p.errors.join(" | "));
@@ -149,8 +150,8 @@ const post = async (w, body, o) => { o = o || {}; const r = await fetch(w.base +
     if (kind === "limit") while ((await post(lim, { message: "hello" })).status === 200); // a new minute may have started
     const t = T[lang], p = await open(vw, vh, lang, url), a = await ask(p, t.rec);
     check(t[kind].test(a) && (await p.$$(".chat-card")).length === 3 && t.rules.test(await sub(p)), `fallback ${kind} ${tag} ${lang}: the rules answer and say so: ` + a);
+    if (kind === "down" && tag === "phone" && lang === "en") { await p.waitForTimeout(300); await p.screenshot({ path: path.join(SHOTS, "9-chat-fallback-phone.png") }); }
     const b = await ask(p, t.add); check(!t[kind].test(b) && await count(p) === 3, `fallback ${kind} ${tag} ${lang}: adding still works, and the notice is not repeated`);
-    if (kind === "down" && tag === "phone" && lang === "en") await p.screenshot({ path: path.join(SHOTS, "9-chat-fallback-phone.png") });
     await p.context().close();
   }
   lim.stop();

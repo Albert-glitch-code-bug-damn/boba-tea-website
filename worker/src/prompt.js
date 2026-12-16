@@ -113,4 +113,4 @@ export function checkAnswer(raw) {
   if (out.order) out.order = "PL" + out.order;
   return out.reply || out.add.length || out.order || out.promo ? out : null;
 }
-export const menuVersion = () => Core.sha256Hex(new TextEncoder().encode(JSON.stringify(MENU.items.map(i => [i.id, i.name, i.name_vi, i.price])))).slice(0, 12);
+export const menuVersion = () => Core.sha256Hex(new TextEncoder().encode(JSON.stringify([MENU.items.map(({ credit, ...i }) => i), MENU.hours, MENU.delivery, MENU.size_l_extra]))).slice(0, 12);
