@@ -33,11 +33,11 @@
   UI.start(() => {
     const menu = Store.menuSync();
     if (cat !== "all" && !menu.categories.some(c => c.id === cat)) cat = "all";
-    const chip = (id, label, n) => `<label class="chip"><input type="radio" name="cat" value="${id}"${cat === id ? " checked" : ""}><span>${esc(label)} <span class="n">${n}</span></span></label>`;
+    const chip = (id, label) => `<label class="chip"><input type="radio" name="cat" value="${id}"${cat === id ? " checked" : ""}><span>${esc(label)}</span></label>`;
     document.getElementById("main").innerHTML = `
       <h1>${t("our_menu")}</h1><p class="lead">${t("menu_lead")}</p>
       <div class="toolbar">
-        <div class="tabs-scroll"><fieldset class="chips" aria-label="${t("by_cat")}">${chip("all", t("all"), menu.items.length)}${menu.categories.map(c => chip(c.id, field(c, "name"), menu.items.filter(i => i.category === c.id).length)).join("")}</fieldset></div>
+        <div class="tabs-scroll"><fieldset class="chips" aria-label="${t("by_cat")}">${chip("all", t("all"))}${menu.categories.map(c => chip(c.id, field(c, "name"))).join("")}</fieldset></div>
         <div class="search"><label for="q" class="visually-hidden">${t("search")}</label>
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <input id="q" type="search" placeholder="${t("search")}: ${t("search_ph")}" value="${esc(query)}" autocomplete="off"></div>

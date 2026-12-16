@@ -271,13 +271,14 @@ input[type=file] { max-width: 100%; }
 
 /* ---------- chat assistant (js/chatbot.js) ---------- */
 #chat-fab { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: inline-flex; align-items: center; gap: 8px; height: 52px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--matcha); color: #fff; font-weight: 600; cursor: pointer; box-shadow: 0 8px 24px rgba(46,31,23,.3); }
+body[data-page=drink] #chat-fab { bottom: 88px; } /* clear of the sticky "Add to cart" bar */
 #chat-fab:hover { background: #3f5928; } #chat.open #chat-fab { display: none; }
-#chat-panel { position: fixed; z-index: 45; right: 16px; bottom: 16px; width: 380px; height: min(600px, calc(100vh - 100px)); display: flex; flex-direction: column; background: var(--cream); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 20px 60px rgba(46,31,23,.3); overflow: hidden; }
+#chat-panel { position: fixed; z-index: 45; right: 16px; bottom: 16px; width: 380px; height: min(600px, calc(100vh - 100px)); display: flex; flex-direction: column; background: var(--cream); border: 1px solid var(--line); border-radius: 22px; box-shadow: 0 20px 60px rgba(46,31,23,.3); overflow: hidden; overflow: clip; }
 #chat-panel[hidden] { display: none; }
 #chat-panel header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 18px; background: var(--ink); color: #fff; }
 #chat-panel header div { flex: 1; min-width: 0; } #chat-title { display: block; font: 700 1.1rem var(--serif); } #chat-sub { color: #E9D8C8; font-size: .78rem; }
 #chat-new { color: #F6C79B; font-size: .85rem; } #chat-x { width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; } #chat-x:hover { background: rgba(255,255,255,.15); }
-#chat-log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+#chat-log { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .msg { max-width: 88%; padding: 10px 14px; border-radius: 18px; font-size: .94rem; line-height: 1.45; overflow-wrap: anywhere; }
 .msg.you { align-self: flex-end; background: var(--caramel); color: #fff; border-bottom-right-radius: 6px; }
 .msg.bot { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 6px; } .msg.bot:has(.chat-card) { width: 88%; }
@@ -286,11 +287,11 @@ input[type=file] { max-width: 100%; }
 .chat-card > div { flex: 1; min-width: 0; } .chat-card a { display: block; line-height: 1.3; } .chat-card > div > span { color: var(--caramel-d); font-weight: 600; } .chat-card a { color: inherit; font-weight: 600; } .chat-card .btn { padding: 0 14px; }
 .cchips { display: flex; flex-wrap: wrap; gap: 8px; }
 .cchip { display: inline-flex; align-items: center; min-height: 36px; padding: 0 13px; border: 1.5px solid #D9B899; border-radius: 999px; background: #fff; color: var(--caramel-d); font-size: .87rem; font-weight: 600; text-decoration: none; cursor: pointer; } .cchip:hover { background: var(--caramel-l); }
-#chat-form { display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid var(--line); } #chat-form input { flex: 1; min-width: 0; min-height: 44px; border-radius: 999px; } #chat-form .btn { min-height: 44px; }
+#chat-form { position: relative; display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid var(--line); } #chat-form input { flex: 1; min-width: 0; min-height: 44px; border-radius: 999px; } #chat-form .btn { min-height: 44px; }
 @media (max-width: 699px) { /* phone: the chat fills the lower part of the screen, the button stays clear of the "Add to cart" bar */
   #chat-panel { left: 0; right: 0; bottom: 0; width: auto; height: min(86vh, 720px); height: min(86dvh, 720px); border-radius: 22px 22px 0 0; }
   #chat-fab { width: 54px; height: 54px; padding: 0; justify-content: center; } #chat-fab span { display: none; }
-  body[data-page=drink] #chat-fab { bottom: 88px; } #toast { bottom: 84px; }
+  #toast { bottom: 84px; }
   #site-footer { padding-bottom: 88px; }
 }
 @media print { #chat { display: none; } }

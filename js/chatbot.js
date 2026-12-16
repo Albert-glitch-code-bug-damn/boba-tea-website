@@ -594,7 +594,7 @@
   function draw() {
     log.innerHTML = chat.msgs.map((m, i) => bubble(m, i === chat.msgs.length - 1)).join("");
     const all = log.querySelectorAll(".msg"), lastYou = [...log.querySelectorAll(".msg.you")].pop();
-    if (all.length) log.scrollTop = lastYou ? lastYou.offsetTop - log.offsetTop - 8 : log.scrollHeight; // show the newest answer from its start
+    if (all.length) log.scrollTop = lastYou ? lastYou.offsetTop - 8 : log.scrollHeight; // show the newest answer from its start
   }
   const keep = () => { chat.msgs = chat.msgs.slice(-30); Store.setChat(chat); };
   function hello() { const L = lang(); chat = { open: true, msgs: [{ who: "bot", L, text: say(L, "hi"), chips: starters(L) }], st: newState() }; }

@@ -70,6 +70,7 @@ async function setLang(page, lang) {
         const badTag = await page.$$eval(".chip .n", ns => ns.filter(n => n.getBoundingClientRect().height > 26).length);
         check(!badTag, `${tag} ${lang} ${p}: count badges are not stretched`);
         if (tag === "desktop" && name === "menu.html") check(await page.$$eval(".tabs-scroll .chip", cs => cs.every(c => { const r = c.getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return c.contains(e); })), `${tag} ${lang} ${p}: every category button is visible`);
+        if (tag === "desktop" && name === "menu.html") check(await page.$eval(".toolbar", e => e.offsetHeight) < 130, `${tag} ${lang} ${p}: the sticky bar stays small`);
         check(!wrapped, `${tag} ${lang} ${p}: option chips stay on one line`);
         const split = await page.$$eval(".mini-line > span:last-child, .sum-row > span:last-child, .price", ss => ss.filter(s => { const r = document.createRange(); r.selectNodeContents(s); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1; }).length); // count text lines, not box height (flex rows stretch boxes)
         check(!split, `${tag} ${lang} ${p}: prices never break across lines`);
@@ -115,6 +116,8 @@ async function setLang(page, lang) {
   await page.click("#add");
   await page.goto(BASE + "drink.html?id=mango-sunrise-smoothie");
   check(await page.isDisabled("input[name=ice][value=Hot]"), "smoothies cannot be hot");
+  { const a = await page.locator("#add").boundingBox(), b = await page.locator("#chat-fab").boundingBox();
+    check(b.y + b.height <= a.y || b.y >= a.y + a.height || b.x >= a.x + a.width, "desktop: the chat button does not cover \"Add to cart\""); }
   await page.click("#add");
   check((await page.textContent(".count")).trim() === "3", "cart badge shows 3 cups");
 
@@ -293,6 +296,7 @@ async function setLang(page, lang) {
     const add = p.locator(".chat-card .btn").first(); await add.click();
     await p.waitForFunction(() => document.querySelector(".count").textContent.trim() === "4"); check(true, at + "the Add button on a suggestion works");
     check(await overflowX(p) <= 1, at + "no sideways scrolling");
+    check(await p.evaluate(() => { const a = document.querySelector("#chat-panel"), r = a.getBoundingClientRect(), h = document.querySelector("#chat-x").getBoundingClientRect(), f = document.querySelector("#chat-form").getBoundingClientRect(); return a.scrollTop === 0 && h.top >= r.top && Math.abs(f.bottom - r.bottom) < 3; }), at + "title bar and close button stay in view after a long chat");
     if (tag === "desktop") {
       await askIn(p, lang === "vi" ? "hoàn tác" : "undo");
       check((await askIn(p, lang === "vi" ? "dùng mã WELCOME20" : "use WELCOME20")).includes("20,000 ₫"), at + "applies a promo code");
