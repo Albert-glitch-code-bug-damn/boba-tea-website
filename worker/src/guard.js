@@ -32,6 +32,14 @@ export class Guard extends DurableObject {
     this.sql.exec("INSERT OR REPLACE INTO pool_visitors VALUES (?, ?, ?, ?, ?, ?)", pool, visitor, day, minute, inMinute + 1, v.inDay + 1);
     return { left: perDay - v.inDay - 1 };
   }
+  /** Would one more call be refused? Like begin, but counts nothing: for limits that count only failures. */
+  over({ pool, visitor, day, now, perMinute, perDay }) {
+    const v = this.sql.exec("SELECT * FROM pool_visitors WHERE pool = ? AND id = ? AND day = ?", pool, visitor, day).toArray()[0];
+    if (!v) return {};
+    if (v.inDay >= perDay) return { reason: "visitor_day", retry: 1800 };
+    if (v.minute === Math.floor(now / 60000) && v.inMinute >= perMinute) return { reason: "visitor_minute", retry: 60 - Math.floor(now / 1000) % 60 };
+    return {};
+  }
   /** Replace the booked amount by the real cost. */
   settle(pool, day, reserve, actual) {
     this.sql.exec("UPDATE pool_days SET spent = MAX(0, spent + ?) WHERE pool = ? AND day = ?", actual - reserve, pool, day);

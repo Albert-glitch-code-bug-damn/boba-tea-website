@@ -6,8 +6,8 @@
    It places one made-up order ("Live Test") in one browser, finds it in a second browser as the full admin and in a third
    with the read-only demo login, then cancels it, so it never counts in the sales. With ADMIN_PASSWORD_FILE and
    OWNER_KEY_FILE set to the private files (see docs/maintenance-v1.md), the full admin and the owner key are checked too;
-   without them, the full admin part is skipped. Nothing private is printed. It ends with 6 wrong passwords, so for a minute
-   after it this connection cannot sign in. Needs Playwright (see docs/maintenance-v1.md, "Checks"). */
+   without them, the full admin part is skipped. Nothing private is printed. It ends with wrong passwords until the server
+   refuses them, so for up to a minute after it nobody can sign in. Needs Playwright (see docs/maintenance-v1.md, "Checks"). */
 const fs = require("fs"), path = require("path"), vm = require("vm"), { chromium } = require("playwright");
 const ROOT = path.resolve(__dirname, ".."), read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
 const URL_ = /url: "(https:[^"]+)"/.exec(read("js/chatbot.js"))[1], ORIGIN = /"ALLOWED_ORIGINS": "([^",]+)/.exec(read("worker/wrangler.jsonc"))[1], SITE = ORIGIN + "/boba-tea-website/";
@@ -101,8 +101,9 @@ const DEMO = /"VIEWER_PASSWORD": "([^"]+)"/.exec(read("worker/wrangler.jsonc"))[
   // The test order is cancelled, so it never counts in the sales. It is deleted by itself after 30 days.
   if (admin) { await admin.selectOption(`[data-code="${code}"] select`, "cancelled"); await admin.waitForSelector(`[data-code="${code}"] .st-cancelled`); check(true, "the test order is cancelled again"); }
   check(!errors.length, "no console errors " + errors.join(" | "));
-  // Wrong passwords are throttled: 5 a minute, then even the right one is not checked. Last, because it blocks sign-in for a minute.
-  const tries = []; for (let i = 0; i < 6; i++) tries.push((await fetch(API + "/api/login", { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ user: "admin", pass: "wrong-" + i }) })).status);
-  check(tries.slice(0, 5).every(s => s === 401 || s === 429) && tries[5] === 429, "wrong passwords are throttled: " + tries.join(" "));
+  // Wrong passwords are throttled: 5 a minute per address and 30 a minute from everyone together. One connection may reach
+  // Cloudflare from several addresses, so it tries until refused, at most 31 times. Last, because it blocks sign-in for a minute.
+  const tries = []; for (let i = 0; i < 31 && tries[tries.length - 1] !== 429; i++) tries.push((await fetch(API + "/api/login", { method: "POST", headers: { "Content-Type": "application/json", Origin: ORIGIN }, body: JSON.stringify({ user: "admin", pass: "wrong-" + i }) })).status);
+  check(tries[tries.length - 1] === 429 && tries.slice(0, -1).every(s => s === 401), `wrong passwords are throttled: refused after ${tries.length - 1} tries`);
   await browser.close(); console.log(fails ? `\n${fails} check(s) failed` : "\nLive site works."); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

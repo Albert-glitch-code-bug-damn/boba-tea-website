@@ -17,7 +17,7 @@ In GitHub Desktop, commit the changed files and click Push origin. GitHub Action
 
 ## Admin logins
 
-There are two, and the server checks both. A session is signed by the server with `SESSION_SECRET`, lasts 8 hours, and is forgotten when the tab closes or on sign-out. After 5 wrong passwords in a minute, or 20 in a day, from one internet connection, the server stops checking passwords from it for the rest of that minute or day.
+There are two, and the server checks both. A session is signed by the server with `SESSION_SECRET`, lasts 8 hours, and is forgotten when the tab closes or on sign-out. After 5 sign-in attempts in a minute, or 20 in a day, from one internet address, the server stops checking passwords from it for the rest of that minute or day. Some connections reach Cloudflare from several addresses, and a guesser could use many, so after 30 wrong passwords in a minute from everyone together, sign-in pauses for the rest of that minute (`LOGIN_FAILS_PER_MINUTE` in `worker/wrangler.jsonc`). Only wrong passwords count there, so a whole class signing in with the demo login at once is not stopped by it.
 
 - The read-only demo login is public: username `demo`, password `Pearlie-Demo-2026`. It is set in `worker/wrangler.jsonc` (`VIEWER_USER`, `VIEWER_PASSWORD`), and the login page and the README show it. It sees orders, the dashboard, the menu and the promo codes, and may use the admin AI. The server refuses every change from it and leaves out customers' names, phone numbers, addresses, pickup times and notes before it answers. Its CSV export has no names or phone numbers.
 - The full admin login (username `admin`) can change order status, the menu and promo codes, and sees customers' details. Its password is a Cloudflare secret, `ADMIN_PASSWORD`, and is not in the repository.
@@ -51,7 +51,7 @@ The tables are made by the files in `worker/migrations/`, which run in order and
 
 The Worker never trusts what a browser says about money or codes. It reads the current menu and promo codes from the database and works out every price, the discount, the delivery fee and the total again (`Core.totals` in `js/core.js`, the same code the cart uses). If the total the page showed is different, the order is refused and the page shows the new total. It also checks every field and its length, makes the order code itself (PL and 8 random letters and digits, which cannot be guessed), sets the time and the status, and refuses pickup times that were never offered.
 
-Limits per internet connection: 5 orders a minute and 20 a day, 20 order look-ups a minute and 300 a day, 5 sign-in attempts a minute and 20 a day. The whole shop takes at most 500 orders a day. All of these are in `worker/wrangler.jsonc`.
+Limits per internet address: 5 orders a minute and 20 a day, 20 order look-ups a minute and 300 a day, 5 sign-in attempts a minute and 20 a day. The whole shop takes at most 500 orders a day and 30 wrong passwords a minute. All of these are in `worker/wrangler.jsonc`.
 
 ### Keeping personal details short
 
@@ -164,7 +164,7 @@ node tests/live.cjs         # the live site: an order seen in a second browser, 
 
 `e2e.cjs` and `ai.cjs` run the real Worker on this computer (`wrangler dev`) with a new, empty database of their own, filled with the demo orders (`tests/local.cjs`), so they never touch the live database. They need `npm install` in `worker/`. All three need [Playwright](https://playwright.dev) (`npm install playwright` in any folder, then point `NODE_PATH` at its `node_modules`). Playwright uses your installed Chrome or Edge if it has no browser of its own.
 
-`live.cjs` places one order named "Live Test" and cancels it at the end. To check the full admin login too, set `ADMIN_PASSWORD_FILE` to the private password file (and `OWNER_KEY_FILE` to the owner key file); without it, that part is skipped. Add `--published` to test the real published pages instead of this folder. It ends with 6 wrong passwords, so sign-in from that connection is blocked for a minute afterwards.
+`live.cjs` places one order named "Live Test" and cancels it at the end. To check the full admin login too, set `ADMIN_PASSWORD_FILE` to the private password file (and `OWNER_KEY_FILE` to the owner key file); without it, that part is skipped. Add `--published` to test the real published pages instead of this folder. It ends with wrong passwords until the server refuses them, so sign-in is blocked for up to a minute afterwards.
 
 ## File notes
 

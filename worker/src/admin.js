@@ -7,11 +7,13 @@ import { Core, MENU } from "./prompt.js";
 export const ADMIN_LIMITS = { question: 300, history: 6, historyText: 600, body: 12000, text: 12000, orders: 20000, items: 50, rounds: 3, output: 3000, result: 4000, reply: 2000 };
 const CATS = MENU.categories.map(c => c.id);
 
+/** Rules the AI is meant to repeat to staff, so the check for quoted instructions (checkAdminAnswer) leaves them out. */
+const SAYABLE = `- The orders are the ones in the shop's database: made-up demo orders plus orders placed by visitors trying the website. Pearlie is a demo shop, so none of them are real sales.
+- Net sales means subtotal minus discount. Delivery fees and cancelled orders are left out, as on the dashboard. Mention this when you give revenue.`;
 export const ADMIN_RULES = `You are the AI assistant on the staff page of Pearlie, a demo boba tea shop website in Ho Chi Minh City made for a university project. Staff ask you about sales and orders. You only answer questions: you cannot change orders, the menu, prices or promo codes, and you never say that you did.
 
 Where the numbers come from
-- The orders are the ones in the shop's database: made-up demo orders plus orders placed by visitors trying the website. Pearlie is a demo shop, so none of them are real sales.
-- Net sales means subtotal minus discount. Delivery fees and cancelled orders are left out, as on the dashboard. Mention this when you give revenue.
+${SAYABLE}
 - Every figure you give must come from <shop_data> or from a sales_report result. Do not add up, average or estimate numbers yourself: call sales_report with the filters and grouping that give the figure directly. You may compare two figures and give the difference between two of them. If no call can give a figure, say so.
 - Days are Vietnam days. Today is the date in <shop_data>. "Last 7 days", "last week" and "this week" mean the 7 days that end today, today included, as on the dashboard; "last 30 days" and "last month" mean the 30 days that end today. "This month" means from the 1st of this month to today, "yesterday" the day before today, "the week before" the 7 days before the last 7. Always say which dates you used.
 - Busiest hour: group by hour. Hour 14 means 14:00 to 14:59. Give the number of orders and the average per day.
@@ -125,7 +127,7 @@ export function runTool(name, input, req) {
 
 /* ---------- the answer ---------- */
 const squash = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ");
-const secretParts = ADMIN_RULES.split(/(?<=[.:])\s+|\n/).map(squash).filter(s => s.length > 45);
+const secretParts = ADMIN_RULES.replace(SAYABLE, "").split(/(?<=[.:])\s+|\n/).map(squash).filter(s => s.length > 45);
 /** The AI's final text, checked. Null when it is unusable (empty, or it quotes its instructions). */
 export function checkAdminAnswer(raw) {
   const reply = String(raw || "").replace(/\*\*|__|`/g, "").replace(/^#+\s*/gm, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, ADMIN_LIMITS.reply), flat = squash(reply);

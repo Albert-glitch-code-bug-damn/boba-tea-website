@@ -107,7 +107,7 @@ for (const p of [...html, ...js, "README.md", "docs/maintenance-v1.md", "tests/e
   ok(demoUser && demoPass && read("js/pages/admin.js").includes(`user: "<b>${demoUser}</b>", pass: "<b>${demoPass}</b>"`), "the login page must show the read-only demo login of worker/wrangler.jsonc");
   ok(read("README.md").includes(`Username: ${demoUser}`) && read("README.md").includes(`Password: ${demoPass}`), "README.md must show the read-only demo login of worker/wrangler.jsonc");
   ok(v("ADMIN_USER") && v("ADMIN_USER") !== demoUser && !/"ADMIN_PASSWORD"\s*:|"SESSION_SECRET"\s*:/.test(w), "worker/wrangler.jsonc: the full admin's password and the session secret are Cloudflare secrets, not settings");
-  ok(+v("LOGIN_PER_MINUTE") <= 10 && +v("LOGIN_PER_DAY") <= 50 && +v("ORDER_PER_MINUTE") <= 10 && +v("ORDER_PER_DAY") <= 50 && +v("ORDERS_ALL_PER_DAY") <= 2000 && +v("TRACK_PER_MINUTE") <= 60, "worker/wrangler.jsonc: sign-in, order and look-up limits must stay small"); }
+  ok(+v("LOGIN_PER_MINUTE") <= 10 && +v("LOGIN_PER_DAY") <= 50 && +v("ORDER_PER_MINUTE") <= 10 && +v("ORDER_PER_DAY") <= 50 && +v("ORDERS_ALL_PER_DAY") <= 2000 && +v("TRACK_PER_MINUTE") <= 60 && +v("LOGIN_FAILS_PER_MINUTE") > 0 && +v("LOGIN_FAILS_PER_MINUTE") <= 60, "worker/wrangler.jsonc: sign-in, order and look-up limits must stay small"); }
 { const a = read("worker/src/auth.js");
   ok(/timingSafeEqual/.test(a) && /crypto\.subtle\.verify\("HMAC"/.test(a) && !/===\s*env\.ADMIN_PASSWORD|env\.ADMIN_PASSWORD\s*===/.test(a), "worker/src/auth.js: passwords and sessions are compared in constant time");
   ok(/SESSION_HOURS = 8;/.test(a) && /s\.u > Date\.now\(\)/.test(a) && /length >= 32/.test(a), "worker/src/auth.js: sessions expire after 8 hours and need a long secret"); }
@@ -131,6 +131,14 @@ ok(!/console\.log\([^)]*password(?! stored)/i.test(read("tools/new-admin-passwor
   ok(/if \(role !== "admin"\) return refuse\(403, "read_only"\)/.test(ix) && ix.indexOf('refuse(403, "read_only")') < ix.indexOf("act(env, b)") && /if \(!role\) return refuse\(401, "session"\)/.test(ix), "worker/src/index.js: admin routes need a session, and changes need the full admin");
   ok(/sessionRole\(request, env\)\)\) return refuse\(401, "session"\)/.test(ix.slice(ix.indexOf("async function admin("))), "worker/src/index.js: the admin AI needs a session");
   ok(/count\("order",/.test(ix) && /count\("orders_all",/.test(ix) && /count\("track",/.test(ix) && /count\("login",/.test(ix), "worker/src/index.js: orders, look-ups and sign-ins are rate-limited");
+  // One connection can reach Cloudflare from several addresses (seen on the live site), so a per-address limit alone is not enough.
+  ok(/pool: "login_fails", visitor: "all"/.test(ix) && /guard\.over\(fails\)/.test(ix) && /if \(!role\) \{ await guard\.begin\(/.test(ix), "worker/src/index.js: wrong passwords from everyone together must have a cap, counted only on failure");
+  { // Sentences the admin AI is told to say must not count as quoting its instructions, or its answers are held back at random.
+    const a = read("worker/src/admin.js"), say = /const SAYABLE = `([^`]*)`/.exec(a);
+    ok(say && /Mention this when you give revenue/.test(say[1]) && /ADMIN_RULES\.replace\(SAYABLE, ""\)\.split/.test(a), "worker/src/admin.js: rules the AI must repeat (net sales, demo orders) belong in SAYABLE, left out of the quote check");
+    const rules = /export const ADMIN_RULES = `([^`]*)`/.exec(a)[1].replace("${SAYABLE}", "");
+    ok(!/(?<!never )\b(mention|say|tell (them|staff)|explain) (this|that)\b/i.test(rules), "worker/src/admin.js: a rule that tells the AI to say something must be in SAYABLE");
+  }
   ok(!/b\.orders|packOrders\(orders\)/.test(read("js/pages/admin-ai.js")) && /ordersForAI\(env\)/.test(ix) && !/b\.orders|b\.items|b\.promos/.test(read("worker/src/admin.js")), "the admin AI reads the orders from the database, never from the browser");
   }
 // 8c. Order codes: random, easy to read, found in a message, and both sides agree on them.

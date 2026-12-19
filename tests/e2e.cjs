@@ -492,6 +492,7 @@ let w, strict;
     const tries = []; for (let i = 0; i < 5; i++) tries.push((await L.call(S, "/api/login", { user: "admin", pass: "guess" + i })).status);
     r = await L.call(S, "/api/login", { user: "admin", pass: ADMIN });
     check(tries.every(x => x === 401) && r.status === 429 && !r.body.token, at + "after 5 wrong passwords in a minute, even the right one is not checked " + tries + " " + r.status);
+
     for (let i = 0; i < 20; i++) await L.call(S, "/api/admin/add-item", { name: "Extra Tea " + i, category: "milk-tea", price: 40000 }, { token: adminT });
     r = await L.call(S, "/api/admin/add-item", { name: "One Too Many", category: "milk-tea", price: 40000 }, { token: adminT }); check(r.status === 409 && r.body.reason === "full_items" && r.body.max === 20, at + "at most 20 added drinks");
     for (let i = 0; i < 28; i++) await L.call(S, "/api/admin/promo", { code: "EXTRA" + i, kind: "fixed", value: 1000 }, { token: adminT });
@@ -507,6 +508,14 @@ let w, strict;
     const newest = L.sql(S.db, "SELECT MAX(created_at) AS t FROM orders WHERE demo = 1")[0].t, vnNow = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 19);
     check(newest <= vnNow && newest > new Date(Date.now() + 7 * 3600e3 - 864e5).toISOString().slice(0, 19), at + "the demo orders moved forward again, so the newest is less than a day old: " + newest);
     r = await L.call(S, "/health", undefined, { origin: null }); check(r.body.db === true, at + "/health says the database answers");
+    // Wrong passwords from everyone together: 30 a minute (one connection can use several addresses, a guesser many). Tested on
+    // the first Worker, whose limit per address is 500, so only this cap can stop it. Right passwords do not count towards it.
+    if (new Date().getSeconds() > 40) await L.sleep((61 - new Date().getSeconds()) * 1000); // the limits count per clock minute
+    const ok35 = []; for (let i = 0; i < 35; i++) ok35.push((await L.call(w, "/api/login", { user: "demo", pass: DEMO })).status);
+    const wrong = []; for (let i = 0; i < 31; i++) wrong.push((await L.call(w, "/api/login", { user: "admin", pass: "spread" + i })).status);
+    r = await L.call(w, "/api/login", { user: "demo", pass: DEMO });
+    check(ok35.every(x => x === 200) && wrong.slice(0, 30).every(x => x === 401) && wrong[30] === 429 && r.status === 429,
+      at + "35 right sign-ins pass; after 30 wrong passwords in a minute, sign-in pauses for everyone " + wrong.slice(-2) + " " + r.status);
   }
 
   /* 7. Without the server: opened by double-click, server unreachable, database over its daily limit. */

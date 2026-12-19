@@ -19,6 +19,8 @@
     "ADMIN_USER": "admin",             // the full admin; its password is the secret ADMIN_PASSWORD
     "LOGIN_PER_MINUTE": "5",          // sign-in attempts per visitor per minute
     "LOGIN_PER_DAY": "20",            // sign-in attempts per visitor per day
+    "LOGIN_FAILS_PER_MINUTE": "30",   // wrong passwords per minute from everyone together (some connections use many addresses)
+    "LOGIN_FAILS_PER_DAY": "1000",    // wrong passwords per day from everyone together
 
     // Orders (the database). A visitor is an internet connection.
     "ORDER_PER_MINUTE": "5",          // orders per visitor per minute

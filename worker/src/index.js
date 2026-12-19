@@ -112,10 +112,16 @@ async function shopRoute(request, env, guard, day, route, send, refuse) {
     }
     if (route === "/api/login" && post) {
       const b = await body(1000);
+      // Per connection: every attempt counts. One home or phone connection can reach Cloudflare from several addresses, and a
+      // guesser can use many, so failed attempts from everyone together have a cap too. Only failures count there, so a whole
+      // class signing in with the demo login at once is never blocked by it.
       const no = await count("login", lim(env, "LOGIN_PER_MINUTE", 5), lim(env, "LOGIN_PER_DAY", 20));
       if (no.reason) return refuse(429, no.reason, no.retry);
+      const fails = { pool: "login_fails", visitor: "all", day, now: Date.now(), perMinute: lim(env, "LOGIN_FAILS_PER_MINUTE", 30), perDay: lim(env, "LOGIN_FAILS_PER_DAY", 1000) };
+      const all = await guard.over(fails);
+      if (all.reason) return refuse(429, all.reason, all.retry);
       const role = await checkLogin(env, b.user, b.pass);
-      if (!role) return refuse(401, "bad_login");
+      if (!role) { await guard.begin(Object.assign({ reserve: 0, budget: 1e12 }, fails)); return refuse(401, "bad_login"); }
       console.log("signed in as " + role); // the role only, never a name or password
       return send(200, { ok: true, ...(await newSession(env, role)) });
     }

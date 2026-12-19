@@ -25,7 +25,7 @@ The admin page also has an AI assistant tab. Staff ask it about revenue and orde
 
 ## Admin logins
 
-The server checks both logins. A session lasts 8 hours or until the tab is closed, and after 5 wrong passwords in a minute the server stops checking passwords from that connection for a while.
+The server checks both logins. A session lasts 8 hours or until the tab is closed, and after 5 attempts in a minute from one address, or 30 wrong passwords in a minute from everyone together, the server stops checking passwords for the rest of that minute.
 
 The read-only demo login is public, so anyone can look at the admin page:
 

@@ -22,7 +22,13 @@ function database(name, seed) {
 }
 /** Runs SQL on a test database, e.g. to change dates for the housekeeping test. */
 function sql(dir, command) {
-  const r = spawnSync(process.execPath, [WRANGLER, "d1", "execute", "pearlie-shop", "--local", "--persist-to", dir, "--json", "--command", command], { cwd: W, env: ENV, encoding: "utf8" });
+  // The running Worker uses the same database file, so a query can meet it busy ("internal error"): try up to 4 times.
+  let r;
+  for (let i = 0; i < 4; i++) {
+    r = spawnSync(process.execPath, [WRANGLER, "d1", "execute", "pearlie-shop", "--local", "--persist-to", dir, "--json", "--command", command], { cwd: W, env: ENV, encoding: "utf8" });
+    if (r.status === 0) break;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+  }
   if (r.status !== 0) throw new Error("sql failed:\n" + r.stdout + r.stderr);
   return JSON.parse(r.stdout)[0].results;
 }
