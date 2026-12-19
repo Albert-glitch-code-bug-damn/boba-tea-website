@@ -299,3 +299,9 @@ body[data-page=drink] #chat-fab { bottom: 88px; } /* clear of the sticky "Add to
   #site-footer { padding-bottom: 88px; }
 }
 @media print { #chat { display: none; } }
+/* admin AI assistant (js/pages/admin-ai.js) */
+.ai-panel { max-width: 760px; }
+.ai-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; } .ai-head h2 { margin: 0; }
+.ai-log { display: flex; flex-direction: column; gap: 10px; min-height: 160px; max-height: 460px; overflow-y: auto; margin: 12px 0; padding: 14px; background: var(--cream); border: 1px solid var(--line); border-radius: 14px; }
+.ai-form { display: flex; gap: 8px; margin-top: 12px; } .ai-form input { flex: 1; min-width: 0; }
+.ai-key { margin-top: 10px; } .ai-key summary { cursor: pointer; font-weight: 600; color: var(--caramel-d); }

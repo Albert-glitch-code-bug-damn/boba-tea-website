@@ -21,7 +21,7 @@
       <article class="panel order-card fade" aria-live="polite">
         <div class="order-head"><div><div class="muted small">${t("order_code")}</div><div class="code" id="code">${esc(o.code)}</div>
           <button type="button" class="linkbtn small" id="copy">${t("copy")}</button></div>
-          <span class="st st-${o.status}" id="status">${UI.statusLabel(o.status)}</span></div>
+          <span class="st st-${esc(o.status)}" id="status">${UI.statusLabel(o.status)}</span></div>
         ${tracker}
         <dl class="kv">
           <dt>${t("placed")}</dt><dd>${Core.dmy(Core.parseVN(o.createdAt))} ${Core.hhmm(Core.parseVN(o.createdAt))}</dd>
@@ -30,7 +30,7 @@
           <dt>${t("how")}</dt><dd>${o.mode === "delivery" ? t("deliver_to", { address: esc(o.address) }) : t("shop_address")}</dd>
           <dt>${t("payment")}</dt><dd>${t(o.payment === "bank" ? "bank" : "cash")}</dd>
         </dl>
-        ${o.lines.map(l => `<div class="mini-line"><span>${l.qty} × ${esc(name(l))}<br><span class="small muted">${esc(UI.optionsText(l, menu))}${l.note ? " · " + esc(l.note) : ""}</span></span><span>${Core.vnd(l.unit * l.qty)}</span></div>`).join("")}
+        ${o.lines.map(l => `<div class="mini-line"><span>${esc(l.qty)} × ${esc(name(l))}<br><span class="small muted">${esc(UI.optionsText(l, menu))}${l.note ? " · " + esc(l.note) : ""}</span></span><span>${Core.vnd(l.unit * l.qty)}</span></div>`).join("")}
         <div style="margin-top:10px">
           <div class="sum-row"><span>${t("subtotal")}</span><span>${Core.vnd(o.subtotal)}</span></div>
           ${o.discount ? `<div class="sum-row discount"><span>${t("discount")}${o.promo ? " (" + esc(o.promo) + ")" : ""}</span><span>−${Core.vnd(o.discount)}</span></div>` : ""}

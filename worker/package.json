@@ -5,6 +5,7 @@
   "scripts": {
     "login": "wrangler login",
     "key": "wrangler secret put ANTHROPIC_API_KEY",
+    "owner-key": "node ../tools/new-owner-key.cjs",
     "deploy": "wrangler deploy",
     "check": "node ../tests/live.cjs",
     "test": "node ../tests/ai.cjs"

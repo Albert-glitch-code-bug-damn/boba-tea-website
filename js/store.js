@@ -10,7 +10,7 @@
   const K = {
     orders: "pearlie.orders.v1", menu: "pearlie.menuEdits.v1", promos: "pearlie.promos.v1",
     cart: "pearlie.cart.v1", promo: "pearlie.cartPromo.v1", session: "pearlie.adminSession.v1",
-    demoVersion: "pearlie.demoVersion.v1", chat: "pearlie.chat.v1"
+    demoVersion: "pearlie.demoVersion.v1", chat: "pearlie.chat.v1", ownerKey: "pearlie.ownerKey.v1"
   };
   // Raise this number whenever data/demo-orders.js changes: browsers that still hold the old demo orders
   // then swap them for the new ones. Orders placed by the customer are kept.
@@ -142,7 +142,6 @@
       o.status = status;
       save(orders);
     },
-    async resetDemo() { [K.orders, K.menu, K.promos, K.demoVersion].forEach(ls.del); await allOrders(); notify(K.menu); },
 
     // Cart and its promo code (always on this device)
     getCart() { return ls.get(K.cart, []); },
@@ -163,6 +162,10 @@
     isSignedIn() {
       try { const s = JSON.parse(sessionStorage.getItem(K.session)); return !!s && s.until > Date.now(); } catch (e) { return false; }
     },
-    signOut() { sessionStorage.removeItem(K.session); }
+    signOut() { sessionStorage.removeItem(K.session); try { sessionStorage.removeItem(K.ownerKey); } catch (e) {} },
+
+    // Owner key of the admin AI (sessionStorage: forgotten when the tab closes or on sign-out). It is checked by the server, never here.
+    getOwnerKey() { try { return sessionStorage.getItem(K.ownerKey) || ""; } catch (e) { return ""; } },
+    setOwnerKey(k) { try { k ? sessionStorage.setItem(K.ownerKey, k) : sessionStorage.removeItem(K.ownerKey); } catch (e) { /* kept for this page only */ } }
   };
 })();

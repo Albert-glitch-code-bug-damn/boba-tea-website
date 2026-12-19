@@ -33,7 +33,8 @@
     const items = Core.byId(menu);
     const label = p => p.kind === "percent" ? t("pct_off", { n: p.value }) : t("fixed_off", { amount: Core.vnd(p.value) }) + (p.min_subtotal ? ", " + t("min_order", { amount: Core.vnd(p.min_subtotal) }) : "");
     let msg = "";
-    if (tot.promoError) msg = `<p class="error" role="alert">${t(tot.promoError[0], tot.promoError[1])}</p>`;
+    const safe = vars => Object.fromEntries(Object.entries(vars || {}).map(([k, v]) => [k, esc(v)])); // the code is what the visitor typed
+    if (tot.promoError) msg = `<p class="error" role="alert">${t(tot.promoError[0], safe(tot.promoError[1]))}</p>`;
     else if (tot.promo) msg = `<p class="alert ok" role="status">${t("promo_applied", { label: esc(label(tot.promo)) })}</p>`;
     if (promoMsg) { msg = `<p class="error" role="alert">${promoMsg}</p>`; }
     main.innerHTML = `
@@ -76,7 +77,7 @@
       if (!c) return;
       const r = Core.promoDiscount(promos, c, tot.subtotal);
       // Unknown codes are not saved; a known code below its minimum is saved so it applies once the cart grows.
-      if (!r.promo) { promoMsg = t(r.error[0], r.error[1]); render(); $("#promo").focus(); return; }
+      if (!r.promo) { promoMsg = t(r.error[0], Object.fromEntries(Object.entries(r.error[1] || {}).map(([k, v]) => [k, esc(v)]))); render(); $("#promo").focus(); return; }
       typed = null;
       Store.setCartPromo(r.promo.code);
     });

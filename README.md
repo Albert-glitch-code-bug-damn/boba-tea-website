@@ -17,7 +17,11 @@ Customers can browse 47 drinks in 7 categories and 10 toppings, each with a phot
 
 An AI chat assistant on every page recommends drinks, adds them to the cart, applies promo codes and looks up an order code. It answers in English and Vietnamese. The chat window says that answers can be wrong and asks visitors not to type personal or payment details. When the AI is unavailable or over its limits, a simple rule-based assistant answers instead and says so.
 
-The admin page has an order list with status buttons, a sales dashboard (net sales per day, best sellers, cups by category, orders by hour), a menu editor, a promo code manager, CSV export and a button that resets the demo data. 687 made-up orders fill the dashboard, and their dates move forward so it always shows the last 30 days.
+The admin page has an order list with status buttons, a sales dashboard (net sales per day, best sellers, cups by category, orders by hour), a menu editor, a promo code manager and CSV export. 687 made-up orders fill the dashboard, and their dates move forward so it always shows the last 30 days.
+
+The admin page also has an AI assistant tab. Staff ask it about revenue and orders in English or Vietnamese, for example "what sold best last week?", "which hour is busiest?" or "how much did BOBA10 cost us?". The figures are worked out in code with the same rules as the dashboard, and the AI explains them, so its numbers agree with the dashboard. It only answers questions and cannot change orders, the menu, prices or promo codes. Anyone signed in to the admin page can ask 25 questions a day per internet connection. The owner has a private key that removes that limit, for example when presenting.
+
+![Admin AI assistant](docs/screenshots/10-admin-ai-desktop.png)
 
 ## Demo admin login
 
@@ -32,8 +36,9 @@ This is a demo account. The site has no server for orders or sign-in: the browse
 
 - Static site with no build step. GitHub Pages hosts it, and GitHub Actions (`.github/workflows/static.yml`) deploys it on every push to `main`.
 - All saved data goes through `js/store.js`, which uses the browser's localStorage today. `tests/check.cjs` fails if any other file touches browser storage.
-- The AI chat sends messages to a small Cloudflare Worker (`worker/`). The Worker keeps the API key as a secret, accepts calls only from this site, limits messages per visitor and caps spending per day. The key is never in this repository or in the browser.
-- Personal details such as phone numbers, card numbers and e-mail addresses are removed from a message before it is sent. Names, addresses and orders are not sent.
+- Both AI assistants send their requests to a small Cloudflare Worker (`worker/`). The Worker keeps the API key as a secret, accepts calls only from this site, limits questions per visitor and caps spending per day, with a separate budget for each assistant. The key is never in this repository or in the browser.
+- The customer chat removes phone numbers, card numbers and e-mail addresses from a message before it is sent, and sends no names, addresses or orders. The admin AI sends the order amounts, dates and drinks of that browser, without order codes, names, phone numbers, addresses or notes.
+- Every page has a Content-Security-Policy: scripts load only from the site itself, and a page can send data only to the AI server. Text typed by visitors is always shown as text.
 - Automated checks are in `tests/`. The maintenance guide is [docs/maintenance-v1.md](docs/maintenance-v1.md).
 
 ## Project layout
@@ -42,16 +47,16 @@ This is a demo account. The site has no server for orders or sign-in: the browse
 index.html menu.html drink.html cart.html checkout.html track.html admin.html credits.html
 css/        the design
 js/         core.js (prices, promo codes, totals), store.js (saved data), i18n.js (English and Vietnamese text),
-            ui.js, chatbot.js, pages/ (one script per page), vendor/ (Chart.js)
+            ui.js, chatbot.js (customer chat), pages/ (one script per page; admin-ai.js is the admin AI), vendor/ (Chart.js)
 data/       the menu and the demo orders
 assets/     photos and icon
-worker/     the chat server at Cloudflare
+worker/     the AI server at Cloudflare (customer chat and admin AI)
 tests/      automated checks
-tools/      rebuilds the demo orders after a menu change
+tools/      rebuilds the demo orders after a menu change, makes a new owner key
 docs/       screenshots, photo credits, maintenance guide
 ```
 
-To try it locally, double-click `index.html`. Opened from disk, the chat uses the rule-based assistant, and the AI answers only on the published site.
+To try it locally, double-click `index.html`. Opened from disk, the chat uses the rule-based assistant, and both AI assistants answer only on the published site.
 
 ## Photos and credits
 

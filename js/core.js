@@ -147,6 +147,95 @@
   }
   const SORTS = { menu: null, low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price };
 
+  /* ---------- sales figures: one definition for the dashboard (js/pages/admin.js) and the admin AI (worker/) ---------- */
+  // Net sales = subtotal - discount. Delivery fees are left out, and so are cancelled orders (except in the status rows).
+  const STATUSES = ["new", "preparing", "ready", "done", "cancelled"];
+  const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const GROUPS = ["total", "day", "weekday", "hour", "item", "category", "size", "topping", "promo", "mode", "payment", "status"];
+  const noon = day => parseVN(day + "T12:00:00");
+  /** The n Vietnam days that end today, oldest first, like the dashboard's "Last 7 days". */
+  function lastDays(n, now) {
+    const today = dayKey(now == null ? nowVN() : now), out = [];
+    for (let i = n - 1; i >= 0; i--) out.push(dayKey(noon(today) - i * 24 * HOUR));
+    return out;
+  }
+  const isDay = s => /^\d{4}-\d\d-\d\d$/.test(s) && !isNaN(noon(s)) && dayKey(noon(s)) === s;
+  /** Figures for the orders between two Vietnam days, both included, grouped one way.
+      q: { from, to, by, item, category, promo, mode, payment, weekday, hour, sort, limit }. cat: item id -> category id.
+      Order rows: key, orders, cups, net_sales, discount, delivery_fees. With by item, category, size or topping, or with an
+      item or category filter, rows count the matching cups instead: key, orders (that contain them), cups, item_sales
+      (cup prices with toppings, before order discounts). */
+  function salesReport(orders, q, cat) {
+    q = q || {}; cat = cat || {};
+    const by = GROUPS.includes(q.by) ? q.by : "total", cups = !!(q.item || q.category) || ["item", "category", "size", "topping"].includes(by);
+    const from = q.from, to = q.to, days = Math.max(1, Math.round((noon(to) - noon(from)) / (24 * HOUR)) + 1);
+    const rows = new Map(), row = k => { if (!rows.has(k)) rows.set(k, { key: k, orders: 0, cups: 0, ...(cups ? { item_sales: 0 } : { net_sales: 0, discount: 0, delivery_fees: 0 }), last: null }); return rows.get(k); };
+    if (by === "day") for (let t = noon(from); t <= noon(to); t += 24 * HOUR) row(dayKey(t));
+    if (by === "hour") for (let h = 8; h <= 21; h++) row(h);
+    const total = { orders: 0, cups: 0, ...(cups ? { item_sales: 0 } : { net_sales: 0, discount: 0, delivery_fees: 0 }) };
+    let cancelled = 0;
+    for (const o of orders) {
+      const at = parseVN(o.createdAt), day = dayKey(at), d = new Date(at);
+      if (!(day >= from && day <= to)) continue;
+      if ((q.promo != null && q.promo !== "" && (o.promo || "") !== (q.promo === "none" ? "" : q.promo)) || (q.mode && o.mode !== q.mode) || (q.payment && o.payment !== q.payment) ||
+          (q.weekday != null && q.weekday !== "" && WEEKDAYS[d.getUTCDay()] !== q.weekday) || (q.hour != null && q.hour !== "" && d.getUTCHours() !== +q.hour)) continue;
+      const lines = o.lines.filter(l => (!q.item || l.id === q.item) && (!q.category || cat[l.id] === q.category));
+      if (!lines.length) continue;
+      if (o.status === "cancelled") { cancelled++; if (by !== "status") continue; }
+      const keyOf = { total: () => "all", day: () => day, weekday: () => WEEKDAYS[d.getUTCDay()], hour: () => d.getUTCHours(), promo: () => o.promo || "none",
+                      mode: () => o.mode, payment: () => o.payment, status: () => o.status }[by];
+      const n = lines.reduce((s, l) => s + l.qty, 0), counted = o.status !== "cancelled";
+      if (counted) { total.orders++; total.cups += n; }
+      if (cups) {
+        const sales = lines.reduce((s, l) => s + l.unit * l.qty, 0);
+        if (counted) total.item_sales += sales;
+        const keys = keyOf ? [[keyOf(), lines]] : by === "topping" ? lines.flatMap(l => (l.toppings || []).map(t => [t, [l]])) :
+          lines.map(l => [by === "item" ? l.id : by === "size" ? l.size : cat[l.id] || "other", [l]]);
+        for (const [k, ls] of keys) {
+          const r = row(k);
+          if (r.last !== o) { r.orders++; r.last = o; }
+          r.cups += ls.reduce((s, l) => s + l.qty, 0);
+          if (by !== "topping") r.item_sales += ls.reduce((s, l) => s + l.unit * l.qty, 0);
+        }
+      } else {
+        const net = o.subtotal - o.discount, r = row(keyOf());
+        if (counted) { total.net_sales += net; total.discount += o.discount; total.delivery_fees += o.deliveryFee; }
+        r.orders++; r.cups += n; r.net_sales += net; r.discount += o.discount; r.delivery_fees += o.deliveryFee;
+      }
+    }
+    let list = [...rows.values()].map(({ last, ...r }) => (by === "hour" ? Object.assign(r, { avg_orders_per_day: Math.round(r.orders / days * 100) / 100 }) : r));
+    if (by === "topping") list.forEach(r => { delete r.item_sales; });
+    const main = cups ? "cups" : "net_sales", sort = q.sort && list.length && q.sort in list[0] ? q.sort : ["day", "hour", "weekday"].includes(by) ? "key" : main;
+    const order = by === "weekday" ? k => (WEEKDAYS.indexOf(k) + 6) % 7 : k => k; // weeks start on Monday
+    list.sort((a, b) => sort === "key" ? (order(a.key) < order(b.key) ? -1 : 1) : b[sort] - a[sort] || (a.key < b.key ? -1 : 1));
+    if (q.limit) list = list.slice(0, Math.max(1, Math.min(+q.limit || 60, 60)));
+    return { from, to, days, by, total, cancelled_orders: cancelled, rows: list };
+  }
+  /** Orders as the admin AI receives them: dates, amounts and drinks only. No code, name, phone, address, slot or note. */
+  const packOrders = orders => orders.map(o => [String(o.createdAt).slice(0, 16), o.status, o.mode, o.payment, o.promo || "", o.subtotal, o.discount, o.deliveryFee,
+    o.lines.map(l => [l.id, l.size, l.qty, l.unit, (l.toppings || []).slice(0, 10)])]);
+  /** The other way, checking every field: anything malformed is dropped. */
+  function unpackOrders(list, max) {
+    const int = (n, hi) => Number.isInteger(n) && n >= 0 && n <= hi, id = s => typeof s === "string" && /^[a-z0-9-]{1,60}$/.test(s);
+    const out = [];
+    for (const p of Array.isArray(list) ? list.slice(0, max || 5000) : []) {
+      if (!Array.isArray(p) || p.length !== 9 || !Array.isArray(p[8]) || !p[8].length || p[8].length > 30) continue;
+      const [at, status, mode, payment, promo, subtotal, discount, deliveryFee, ls] = p;
+      if (typeof at !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(at) || isNaN(parseVN(at)) || !STATUSES.includes(status) || !["pickup", "delivery"].includes(mode) ||
+          !["cash", "bank"].includes(payment) || typeof promo !== "string" || !/^[A-Z0-9]{0,15}$/.test(promo) || !int(subtotal, 1e8) || !int(discount, subtotal) || !int(deliveryFee, 1e6)) continue;
+      const lines = ls.map(l => Array.isArray(l) && l.length === 5 && id(l[0]) && (l[1] === "M" || l[1] === "L") && int(l[2], 50) && l[2] >= 1 && int(l[3], 1e7) && Array.isArray(l[4]) && l[4].length <= 10 && l[4].every(id)
+        ? { id: l[0], size: l[1], qty: l[2], unit: l[3], toppings: l[4] } : null);
+      if (lines.every(Boolean)) out.push({ createdAt: at + ":00", status, mode, payment, promo, subtotal, discount, deliveryFee, lines });
+    }
+    return out;
+  }
+  /** One CSV cell. Text that starts like a formula gets a leading ' so Excel shows it instead of running it. */
+  function csvCell(v) {
+    let s = String(v == null ? "" : v);
+    if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
+
   /* ---------- SHA-256 in plain JS, for browsers without crypto.subtle ---------- */
   function sha256Hex(bytes) {
     const K = [], H = [];
@@ -181,5 +270,6 @@
 
   window.Core = { nowVN, parseVN, fmtVN, hhmm, dayKey, dmy, vnd, byId, unitPrice, lineKey, addLine, findPromo, promoDiscount,
                   deliveryFee, totals, normalizePhone, isValidPhone, validateCheckout, pickupSlots, estimateReady,
-                  imageSrc, plain, FILTERS, passes, matchesText, SORTS, defaultIce, cleanLine, sha256Hex, SUGAR, ICE };
+                  imageSrc, plain, FILTERS, passes, matchesText, SORTS, defaultIce, cleanLine, sha256Hex, SUGAR, ICE,
+                  STATUSES, WEEKDAYS, GROUPS, lastDays, isDay, salesReport, packOrders, unpackOrders, csvCell };
 })();

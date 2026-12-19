@@ -133,7 +133,7 @@ for (const p of all.filter(p => p.endsWith(".md"))) for (const m of read(p).matc
 for (const p of all.filter(p => /^tests[\\/]/.test(p) && p !== SELF)) ok(!/see README/.test(read(p)), `${p}: points to a README section; the setup notes are in docs/maintenance-v1.md`);
 
 // 9c. No key or secret in any file, and the files that could hold one are kept out of git.
-const SECRET = /sk-ant-[a-z0-9]+-[\w-]{20,}|\b(?:ANTHROPIC_API_KEY|CLOUDFLARE_API_TOKEN)["']?\s*[:=]\s*["']?[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
+const SECRET = /sk-ant-[a-z0-9]+-[\w-]{20,}|\b(?:ANTHROPIC_API_KEY|CLOUDFLARE_API_TOKEN|OWNER_KEY)["']?\s*[:=]\s*["']?[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
 const local = []; // every file in this folder, ignored ones too: a key must not sit here even if git would skip it
 (function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules", ".wrangler"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : local.push(p); } })("");
 for (const p of local) if (isText(p)) ok(!SECRET.test(read(p)), `${p}: looks like it contains a key or secret`);
@@ -145,6 +145,67 @@ ok(cl({ id: "not-a-drink" }) === null && cl({ id: "constructor" }) === null && c
 ok(JSON.stringify(cl({ id: "avocado-smoothie", size: "XXL", sugar: 7, ice: "Hot", toppings: ["egg-pudding", "egg-pudding", "gold", 5], qty: 9999, price: 1, note: "<b>" })) ===
   JSON.stringify({ id: "avocado-smoothie", size: "M", sugar: 100, ice: "100%", toppings: ["egg-pudding"], qty: 20, note: "" }), "cleanLine: wrong options become normal ones, extra fields are dropped");
 ok(Core.cleanLine({ items: [{ id: "x", category: "coffee", hidden: true }] }, { id: "x" }) === null, "cleanLine: hidden drinks cannot be added");
+
+// 9e. Sales figures: one definition (Core.salesReport) for the dashboard and the admin AI, checked against a plain sum.
+const catOf = Object.fromEntries(menu.items.map(i => [i.id, i.category])), dFrom = "2026-11-20", dTo = "2026-12-01";
+const inSpan = demo.filter(o => o.status !== "cancelled" && o.createdAt.slice(0, 10) >= dFrom && o.createdAt.slice(0, 10) <= dTo);
+const rep = q => Core.salesReport(demo, Object.assign({ from: dFrom, to: dTo }, q), catOf);
+ok(rep({}).total.net_sales === inSpan.reduce((s, o) => s + o.subtotal - o.discount, 0) && rep({}).total.orders === inSpan.length, "salesReport: net sales = subtotal - discount, cancelled orders left out");
+ok(rep({}).total.cups === inSpan.reduce((s, o) => s + o.lines.reduce((a, l) => a + l.qty, 0), 0), "salesReport: cups");
+ok(rep({ by: "promo" }).rows.find(r => r.key === "BOBA10").discount === inSpan.filter(o => o.promo === "BOBA10").reduce((s, o) => s + o.discount, 0), "salesReport: what BOBA10 cost");
+{ const h = rep({ by: "hour", sort: "orders" }).rows[0], n = inSpan.filter(o => +o.createdAt.slice(11, 13) === h.key).length;
+  ok(h.orders === n && Math.max(...Array.from({ length: 24 }, (_, k) => inSpan.filter(o => +o.createdAt.slice(11, 13) === k).length)) === n && h.avg_orders_per_day === Math.round(n / 12 * 100) / 100, "salesReport: busiest hour and its average per day"); }
+{ const top = rep({ by: "item" }).rows[0], cupsOf = id => inSpan.reduce((s, o) => s + o.lines.filter(l => l.id === id).reduce((a, l) => a + l.qty, 0), 0);
+  ok(top.cups === cupsOf(top.key) && menu.items.every(i => cupsOf(i.id) <= top.cups), "salesReport: best seller"); }
+ok(rep({ by: "day" }).rows.length === 12 && rep({ by: "day" }).rows.reduce((s, r) => s + r.net_sales, 0) === rep({}).total.net_sales, "salesReport: every day of the range, adding up to the total");
+ok(rep({ by: "status" }).rows.some(r => r.key === "cancelled") && rep({ by: "status" }).total.orders === inSpan.length, "salesReport: status rows show cancelled orders, the total does not");
+ok(read("js/pages/admin.js").includes("Core.salesReport") && !/o\.subtotal - o\.discount/.test(read("js/pages/admin.js")), "the dashboard must use Core.salesReport, so it agrees with the admin AI");
+// 9f. What the admin AI receives: no personal details, and nothing malformed gets through.
+{ const o = { code: "PL7777", createdAt: "2026-12-01T10:00:00", name: "Secret Name", phone: "0912345678", address: "12 Secret Street", note: "call Secret", slot: "x", mode: "delivery", payment: "bank", promo: "", subtotal: 1000, discount: 0, deliveryFee: 0, total: 1000, status: "done", lines: [{ id: "cappuccino", size: "M", sugar: 50, ice: "Hot", toppings: [], qty: 1, unit: 1000, note: "Secret" }] };
+  const packed = JSON.stringify(Core.packOrders([o]));
+  ok(!/Secret|0912345678|PL7777/.test(packed), "packOrders: no order code, name, phone, address or note leaves the browser: " + packed);
+  ok(Core.unpackOrders(JSON.parse(packed)).length === 1 && Core.unpackOrders([["2026-12-01T10:00", "done", "pickup", "cash", "", 5, 9, 0, [["x", "M", 1, 5, []]]], ["bad"], [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    ["2026-12-01T10:00", "done", "pickup", "cash", "<b>", 5, 0, 0, [["x", "M", 1, 5, []]]], ["2026-12-01T10:00", "done", "pickup", "cash", "", 5, 0, 0, [["<script>", "M", 1, 5, []]]]]).length === 0, "unpackOrders drops malformed orders"); }
+// 9g. CSV export: a customer name that looks like a formula is not run by Excel.
+ok(Core.csvCell("=HYPERLINK(\"x\")") === "\"'=HYPERLINK(\"\"x\"\")\"" && Core.csvCell("+1") === "'+1" && Core.csvCell("@x") === "'@x" && Core.csvCell(-5) === "-5" && Core.csvCell("a,b") === "\"a,b\"", "CSV cells: formulas are made harmless");
+ok(read("js/pages/admin.js").includes("Core.csvCell"), "the CSV export must use Core.csvCell");
+// 9h. "Reset demo data" is gone for good.
+for (const p of [...html, ...js, "README.md", "docs/maintenance-v1.md", "tests/e2e.cjs", "tests/ai.cjs"]) ok(!/resetDemo|d_reset|reset (the )?demo data/i.test(read(p)), `${p}: "Reset demo data" is back`);
+// 9i. The admin AI: only on the admin page, separate from the customer chat, honest and without the vendor's name.
+for (const f of html) ok(read(f).includes("js/pages/admin-ai.js") === (f === "admin.html"), `${f}: the admin AI panel belongs on admin.html only`);
+ok(read("admin.html").indexOf("admin-ai.js") < read("admin.html").indexOf("pages/admin.js"), "admin.html: admin-ai.js must load before admin.js");
+ok(!/\/admin|X-Owner-Key|ownerKey|packOrders/i.test(read("js/chatbot.js")), "js/chatbot.js must have no way to reach the admin AI");
+{ const aiTexts = Object.entries(I18N.STRINGS).filter(([k]) => /^ai_|^tab_ai$/.test(k));
+  ok(aiTexts.length > 20, "admin AI texts are in js/i18n.js");
+  for (const [k, v] of aiTexts) ok(!/claude|anthropic|chatgpt|openai|gemini/i.test(v.join(" ")), `admin AI text ${k}: must not name the AI vendor`);
+  ok(/\bAI\b/.test(I18N.STRINGS.ai_sub[0]) && /\bAI\b/.test(I18N.STRINGS.ai_sub[1]) && /wrong/.test(I18N.STRINGS.ai_sub[0]) && /sai/.test(I18N.STRINGS.ai_sub[1]), "the admin AI must say it is an AI and that answers can be wrong");
+  ok(/not sent/.test(I18N.STRINGS.ai_note[0]) && /cannot change/.test(I18N.STRINGS.ai_sub[0]), "the admin AI must say what it sends and that it changes nothing");
+  ok(!/claude|anthropic/i.test(read("js/pages/admin-ai.js").replace(/^\s*(\/\*[^]*?\*\/|\/\/.*)$/gm, "")), "js/pages/admin-ai.js must not show the vendor's name"); }
+// 9j. Hardening: one Content-Security-Policy on every page, no script from another server, no invisible characters in code.
+const CSP = /<meta http-equiv="Content-Security-Policy" content="([^"]+)">/;
+for (const f of html) {
+  const s = read(f), c = CSP.exec(s);
+  ok(c && c[1] === CSP.exec(read("index.html"))[1], `${f}: needs the same Content-Security-Policy as index.html`);
+  ok(!/<script[^>]+src="(https?:)?\/\//.test(s) && !/<script>/.test(s) && !/\son[a-z]+=/.test(s), `${f}: no scripts from other servers, inline scripts or onclick-style attributes`);
+}
+{ const c = (CSP.exec(read("index.html")) || [])[1] || "", hosts = ["js/chatbot.js", "js/pages/admin-ai.js"].map(f => new URL(/url: "(https:[^"]+)"/.exec(read(f))[1]).origin);
+  ok(/script-src 'self'(;|$)/.test(c) && /object-src 'none'/.test(c) && /base-uri 'none'/.test(c) && !/unsafe-eval/.test(c), "CSP: scripts only from the site itself");
+  ok(hosts.every(h => c.includes("connect-src " + h)), "CSP: connect-src must allow the AI server and nothing else: " + hosts); }
+for (const f of [...js, "worker/src/index.js", "worker/src/admin.js", "worker/src/prompt.js", "worker/src/guard.js", "tests/check.cjs", "tests/ai.cjs", "tests/e2e.cjs", "tests/live.cjs"])
+  ok(!/[\u200b-\u200f\u2028-\u202e]/.test(read(f)), `${f}: contains an invisible character (write it as \\u escape)`);
+// 9k. The Worker's settings: model prices that match the model, and no key in them.
+const PRICES = { "claude-haiku-5-5": { in: 0.1, out: 0.5 }, "claude-sonnet-5-5": { in: 2, out: 10, read: 0.1, write: 2.5 }, "claude-sonnet-5": { in: 2, out: 10 }, "claude-opus-5-5": { in: 4, out: 20, read: 0.2, write: 5 } };
+{ const w = read("worker/wrangler.jsonc"), v = k => (new RegExp(`"${k}":\\s*"([^"]*)"`).exec(w) || [])[1];
+  for (const [m, p] of [["MODEL", ""], ["ADMIN_MODEL", "ADMIN_"]]) { const want = PRICES[v(m)];
+    ok(want && +v(p + "PRICE_IN") === want.in && +v(p + "PRICE_OUT") === want.out && (!want.read || !p || (+v(p + "PRICE_CACHE_READ") === want.read && +v(p + "PRICE_CACHE_WRITE") === want.write)), `worker/wrangler.jsonc: the prices of ${m} ${v(m)} are wrong or unknown to this check`); }
+  ok(!v("ADMIN_FALLBACK") || (PRICES[v("ADMIN_FALLBACK")] && PRICES[v("ADMIN_FALLBACK")].in === PRICES[v("ADMIN_MODEL")].in && PRICES[v("ADMIN_FALLBACK")].out === PRICES[v("ADMIN_MODEL")].out), "ADMIN_FALLBACK must cost the same as ADMIN_MODEL");
+  ok(+v("ADMIN_PER_DAY") === 25 && +v("OWNER_BUDGET_USD") > 0 && +v("ADMIN_BUDGET_USD") > 0 && +v("DAILY_BUDGET_USD") > 0, "worker/wrangler.jsonc: admin limit 25 a day, and every pool has a budget");
+  ok(!/OWNER_KEY"\s*:|ANTHROPIC_API_KEY"\s*:/.test(w), "worker/wrangler.jsonc: keys belong in Cloudflare secrets, not in the settings"); }
+ok(/startsWith\(ROOT \+ path\.sep\)/.test(read("tools/new-owner-key.cjs")) && !/console\.log\([^)]*\bkey\b(?!s)/.test(read("tools/new-owner-key.cjs").replace(/owner key|New owner key/g, "")), "tools/new-owner-key.cjs: saves the copy outside the project and never prints the key");
+// 9l. GitHub Actions: least rights, actions pinned to a commit.
+{ const y = read(".github/workflows/static.yml");
+  ok([...y.matchAll(/uses:\s*([^\s#]+)/g)].every(m => /@[0-9a-f]{40}$/.test(m[1])), ".github/workflows/static.yml: pin every action to a full commit id");
+  ok(!/write-all|contents:\s*write|pull_request_target/.test(y) && /persist-credentials: false/.test(y), ".github/workflows/static.yml: the token may only read the code and publish the site"); }
 
 // 10. Chat assistant: texts in both languages, honest label, and real conversations in English and Vietnamese.
 (async () => {

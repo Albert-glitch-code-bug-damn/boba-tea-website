@@ -26,6 +26,8 @@ async function newPage(browser, width, height) {
   // ERR_ABORTED only means the test left the page before a font finished downloading.
   page.on("requestfailed", r => { if (!/ERR_ABORTED/.test(r.failure().errorText)) page.errors.push("request failed: " + r.failure().errorText + " " + r.url().slice(0, 120)); });
   page.on("response", r => { if (r.status() >= 400) page.errors.push(r.status() + " " + r.url().slice(0, 120)); });
+  // Every script comes from the site itself: a script from another server could read and change everything on the page.
+  page.on("request", r => { if (r.resourceType() === "script" && !r.url().startsWith(BASE)) page.errors.push("script from another server: " + r.url().slice(0, 120)); });
   return page;
 }
 async function brokenImages(page) {
@@ -76,6 +78,7 @@ async function setLang(page, lang) {
         const split = await page.$$eval(".mini-line > span:last-child, .sum-row > span:last-child, .price", ss => ss.filter(s => { const r = document.createRange(); r.selectNodeContents(s); return new Set([...r.getClientRects()].map(x => Math.round(x.top))).size > 1; }).length); // count text lines, not box height (flex rows stretch boxes)
         check(!split, `${tag} ${lang} ${p}: prices never break across lines`);
         check(await page.isVisible("#chat-fab"), `${tag} ${lang} ${p}: chat button is there`);
+        check(await page.evaluate(() => !!window.AdminAI) === (name === "admin.html"), `${tag} ${lang} ${p}: the admin AI exists on the admin page only`);
         check(!(await page.$(".nophoto")), `${tag} ${lang} ${p}: no item without a picture`);
         check(await page.evaluate(() => document.documentElement.lang) === lang, `${tag} ${lang} ${p}: <html lang> is ${lang}`);
         if (lang === "vi") check((await page.textContent("body")).includes(VI_WORD[name]), `${tag} vi ${p}: Vietnamese text shown`);
@@ -185,7 +188,7 @@ async function setLang(page, lang) {
   check(expected.n > 500, `dashboard shows the demo orders (${expected.n} in 30 days)`);
   await shot(page, "6-admin-dashboard-desktop.png", true);
 
-  // Menu editor, promo manager, CSV, reset.
+  // Menu editor, promo manager, CSV.
   check((await page.textContent(".charts")).includes("Coffee") && await page.evaluate(() => !!Chart.getChart(document.querySelector("#c-cat"))), "dashboard shows cups by category, with the new categories");
   await page.click("[data-tab=menu]");
   await page.fill("#mq", "ca phe muoi");
@@ -229,12 +232,16 @@ async function setLang(page, lang) {
   await page.fill("#c", "PL9999"); await page.click("#tf button");
   check((await page.textContent("#result")).includes("couldn't find"), "unknown code shows a clear message");
 
-  // Reset demo data.
+  // The data tab has only the export now, and the AI tab answers only on the published site.
   await page.goto(BASE + "admin.html#data");
-  await page.click("#reset"); await page.click("#reset");
-  await page.waitForFunction(() => !JSON.parse(localStorage.getItem("pearlie.orders.v1")).some(o => !o.demo));
-  const after = await page.evaluate(() => ({ n: JSON.parse(localStorage.getItem("pearlie.orders.v1")).length, menu: localStorage.getItem("pearlie.menuEdits.v1") }));
-  check(after.n === 687 && after.menu === null, "reset brings back the 687 demo orders and the original menu");
+  await page.waitForSelector("#exp");
+  check(!(await page.$("#reset")) && (await page.$$("#panel button")).length === 1 && await page.evaluate(() => !Object.keys(Store).some(k => /reset/i.test(k))), "there is no reset button and no reset function");
+  await page.click("[data-tab=ai]");
+  await page.waitForSelector("#ai-log");
+  check(/AI assistant/.test(await page.textContent("#ai-sub")) && /wrong/.test(await page.textContent("#ai-sub")) && /not sent/.test(await page.textContent("#ai-note")), "the AI tab says it is an AI, can be wrong, and what it sends");
+  check(!/claude|anthropic/i.test(await page.textContent("#panel")), "the AI tab does not name the AI vendor");
+  await page.click("[data-ask]"); await page.waitForFunction(() => document.querySelectorAll("#ai-log .msg").length === 3);
+  check(/only on the published website/.test(await page.textContent("#ai-log")), "opened from disk, the AI tab says it works only on the published site");
   await page.click("#out");
   check(await page.isVisible("#lf"), "sign out returns to the login form");
   check(!page.errors.length, "no console errors during the flow " + page.errors.join(" | "));
@@ -317,14 +324,25 @@ async function setLang(page, lang) {
     await p.context().close();
   }
 
-  /* 4. Chart.js CDN blocked: the dashboard falls back to js/vendor/chart.umd.min.js. */
+  /* 4. Text a visitor types is shown as text, never run: promo code field, a customer name in the CSV, the order list. */
   {
-    const p = await newPage(browser, 1280, 860);
-    await p.route("**/cdn.jsdelivr.net/**", r => r.abort());
-    await p.goto(BASE + "admin.html#dash");
-    await p.fill("#u", "admin"); await p.fill("#p", "Pearlie-Admin-2026"); await p.click("#lf button");
-    const drawn = await p.waitForFunction(() => window.Chart && Chart.getChart(document.querySelector("#c-day")), null, { timeout: 10000 }).then(() => true, () => false);
-    check(drawn, "charts still draw when the Chart.js CDN is blocked (local copy)");
+    const p = await newPage(browser, 1280, 860), evil = '<img src=x onerror="window.hacked=1">';
+    await p.goto(BASE + "drink.html?id=thai-milk-tea"); await p.click("#add");
+    await p.goto(BASE + "cart.html"); await p.fill("#promo", "<i>hi</i>"); await p.click("#pf button[type=submit]"); // the field takes 15 characters
+    await p.waitForSelector("#promo-msg .error");
+    check((await p.textContent("#promo-msg")).includes("<I>HI</I>") && !(await p.$("#promo-msg i")), "a typed promo code is shown as text, not run");
+    await p.goto(BASE + "checkout.html");
+    await p.fill("#name", '=HYPERLINK("http://evil.example","x")' + evil); await p.fill("#phone", "0912345678"); await p.selectOption("#slot", { index: 1 }); await p.fill("#note", evil); await p.click("#place");
+    await p.waitForURL(/track\.html/); check(!(await p.$("#result img")) && !(await p.evaluate(() => window.hacked)), "a name and note with HTML are shown as text on the order page");
+    await p.goto(BASE + "admin.html"); await p.fill("#u", "admin"); await p.fill("#p", "Pearlie-Admin-2026"); await p.click("#lf button"); await p.waitForSelector("#panel .orow");
+    check(!(await p.$("#panel .orow img")) && !(await p.evaluate(() => window.hacked)), "the admin order list shows names as text");
+    await p.click("[data-tab=data]");
+    const [dl] = await Promise.all([p.waitForEvent("download"), p.click("#exp")]);
+    const row = fs.readFileSync(await dl.path(), "utf8").split("\r\n").find(r => r.includes("HYPERLINK"));
+    check(row && row.includes(`"'=HYPERLINK(`), "CSV: a name that looks like a formula is not run by Excel " + row);
+    const drawn = await p.click("[data-tab=dash]").then(() => p.waitForFunction(() => window.Chart && Chart.getChart(document.querySelector("#c-day")), null, { timeout: 10000 })).then(() => true, () => false);
+    check(drawn, "charts draw with the copy of Chart.js shipped with the site");
+    check(!p.errors.length, "no console errors in the unsafe-text checks " + p.errors.join(" | "));
     await p.context().close();
   }
 

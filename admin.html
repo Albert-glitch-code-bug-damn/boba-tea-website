@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src https://pearlie-chat.pearlie-chat.workers.dev; object-src 'none'; base-uri 'none'; form-action 'self'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Admin · Pearlie</title>
   <meta name="description" content="Pearlie staff page.">
@@ -17,12 +18,12 @@
   <header id="site-header"></header>
   <main id="main" tabindex="-1"></main>
   <footer id="site-footer"></footer>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" defer></script>
   <script src="js/i18n.js"></script>
   <script src="data/menu.js"></script>
   <script src="js/core.js"></script>
   <script src="js/store.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/pages/admin-ai.js"></script>
   <script src="js/pages/admin.js"></script>
   <script src="js/chatbot.js"></script>
 </body>

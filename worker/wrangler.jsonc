@@ -1,5 +1,6 @@
 // Settings of the chat server (Cloudflare Worker). After a change, run:  npm run deploy   (in this folder)
-// The Claude API key is NOT here and must never be. It is stored at Cloudflare with:  npm run key
+// No key is here and none must ever be. The Claude API key and the owner key of the admin AI are stored at Cloudflare as
+// secrets:  npm run key  (Claude API key)  and  npm run owner-key  (makes a new owner key; see docs/maintenance-v1.md)
 {
   "name": "pearlie-chat",
   "main": "src/index.js",
@@ -7,15 +8,32 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "AI_ON": "yes",                  // "no" = switch the AI off; the site then uses its rule-based assistant
     "ALLOWED_ORIGINS": "https://albert-glitch-code-bug-damn.github.io", // websites that may call it, separated by commas
+
+    // Customer chat (every page)
+    "AI_ON": "yes",                  // "no" = switch the AI off; the site then uses its rule-based assistant
     "DAILY_BUDGET_USD": "0.20",      // the most all visitors together can spend per day (Vietnam time), in US dollars
     "PER_MINUTE": "6",               // messages per visitor per minute
     "PER_DAY": "40",                 // messages per visitor per day
     "MODEL": "claude-haiku-5-5",     // if you change the model, change its prices on the next lines too
     "PRICE_IN": "0.10",              // US dollars per million input tokens
     "PRICE_OUT": "0.50",             // US dollars per million output tokens
-    "EFFORT": "low"                  // low = cheapest and fastest; medium or high think longer
+    "EFFORT": "low",                 // low = cheapest and fastest; medium or high think longer
+
+    // Admin AI (the "AI assistant" tab of the admin page). Its budget is separate, so it never uses up the chat's.
+    "ADMIN_AI_ON": "yes",             // "no" = switch the admin AI off
+    "ADMIN_BUDGET_USD": "1.00",       // the most all admin visitors WITHOUT the owner key can spend per day, in US dollars
+    "ADMIN_PER_MINUTE": "5",          // questions per visitor per minute
+    "ADMIN_PER_DAY": "25",            // questions per visitor per day
+    "OWNER_BUDGET_USD": "2.00",       // with the owner key: no daily question count, but never more than this per day
+    "OWNER_PER_MINUTE": "10",         // with the owner key: questions per minute
+    "ADMIN_MODEL": "claude-sonnet-5-5", // if you change the model, change its four prices below and ADMIN_FALLBACK too
+    "ADMIN_PRICE_IN": "2.00",         // US dollars per million input tokens
+    "ADMIN_PRICE_OUT": "10.00",       // US dollars per million output tokens
+    "ADMIN_PRICE_CACHE_READ": "0.10", // US dollars per million input tokens read from the cache
+    "ADMIN_PRICE_CACHE_WRITE": "2.50", // US dollars per million input tokens written to the cache
+    "ADMIN_EFFORT": "medium",         // low answers faster; medium checks its figures more carefully
+    "ADMIN_FALLBACK": "claude-sonnet-5" // a model at the same price that answers if the first declines a question; "" = none
   },
   "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "Guard" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Guard"] }]
