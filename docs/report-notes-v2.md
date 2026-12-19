@@ -5,7 +5,7 @@ promo code and track their order; staff manage orders, the menu and promo codes 
 
 **Why it moved from Streamlit to a static site.** Streamlit needs a Python server that sleeps and wipes its disk;
 every click reloads the page from the server. A static site opens by double-click, loads instantly, is hosted free on
-GitHub Pages, and gives full control over the design. The first version is kept in `legacy-streamlit/`.
+GitHub Pages, and gives full control over the design. The first version was a Streamlit app and has been retired.
 
 **Technology.** HTML, CSS and plain JavaScript (no framework, no build step), Chart.js for the dashboard, Google Fonts
 (Fraunces + Be Vietnam Pro, which has full Vietnamese accents), Playwright for automated browser tests.
@@ -21,5 +21,5 @@ GitHub Pages, and gives full control over the design. The first version is kept 
 - The admin login is honest: it hides the page but is not security, because there is no server.
 
 **Quality checks.** `tests/check.cjs` (data, prices, promo maths, both languages, links, storage rule) and
-`tests/e2e.cjs` (327 browser checks: every page at phone and desktop width in both languages, the full order flow,
+`tests/e2e.cjs` (over 600 browser checks: every page at phone and desktop width in both languages, the full order flow,
 totals compared with figures computed independently, offline chart fallback).

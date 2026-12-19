@@ -1,11 +1,4 @@
-# Python leftovers (legacy Streamlit app)
-__pycache__/
-*.pyc
-.venv/
-venv/
-.pytest_cache/
-legacy-streamlit/.streamlit/secrets.toml
-# Node / test tools (Playwright lives outside this folder, see README)
+# Node and test tools (Playwright lives outside this folder, see docs/maintenance-v1.md)
 node_modules/
 test-results/
 playwright-report/
@@ -18,3 +11,8 @@ playwright-report/
 .DS_Store
 Thumbs.db
 desktop.ini
+# Prompts written for Claude Code are working notes and stay out of the public repo
+BUILD_PROMPT-*.md
+# Release triggers and the retired first version are not part of the site
+PUBLISHED.txt
+legacy-streamlit/

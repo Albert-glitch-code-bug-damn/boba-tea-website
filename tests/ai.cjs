@@ -1,6 +1,6 @@
 /* Tests the AI chat without spending money: the real Worker code runs on this computer (wrangler dev) and talks to a
    stand-in for Claude. Then a headless browser uses the chat at phone and desktop width, in English and Vietnamese.
-     node tests/ai.cjs         Needs "npm install" in worker/ and Playwright (see README, "Checks").
+     node tests/ai.cjs         Needs "npm install" in worker/ and Playwright (see docs/maintenance-v1.md, "Checks").
    Saves the chat screenshots to docs/screenshots/. */
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os"), { spawn, execSync } = require("child_process");
 const { chromium } = require("playwright");

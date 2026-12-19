@@ -100,20 +100,46 @@ for (const s of ["", "abc", "admin:Pearlie-Admin-2026", "x".repeat(200)])
   ok(Core.sha256Hex(new TextEncoder().encode(s)) === crypto.createHash("sha256").update(s).digest("hex"), `sha256 fallback for length ${s.length}`);
 ok(read("js/store.js").includes(crypto.createHash("sha256").update("admin:Pearlie-Admin-2026").digest("hex")), "ADMIN_HASH does not match the documented login");
 ok(!/Pearlie-Admin-2026/.test(js.map(read).join("")), "plain password found in site code");
-// 9. GitHub drag-and-drop: under 100 files per upload batch, no file over 25 MB.
-const all = [];
-(function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules", ".wrangler"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : all.push(p); } })("");
-const site = all.filter(p => !p.startsWith("legacy-streamlit")), legacy = all.filter(p => p.startsWith("legacy-streamlit"));
-const photos = site.filter(p => p.startsWith("assets")), rest = site.filter(p => !p.startsWith("assets")); // the three upload batches in the README
-ok(photos.length < 100 && rest.length < 100 && legacy.length < 100, `upload batches too big: photos ${photos.length}, site ${rest.length}, legacy ${legacy.length}`);
+// 9. The files that would go public: what git would commit (tracked plus new, minus .gitignore). Without git, every
+//    file except the folders and working notes that .gitignore keeps out.
+let all;
+try {
+  all = require("child_process").execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] })
+    .split("\0").filter(p => p && fs.existsSync(path.join(ROOT, p))).map(p => path.normalize(p));
+} catch (e) {
+  all = [];
+  const skip = f => [".git", "node_modules", ".wrangler", "test-results", "playwright-report", "legacy-streamlit", "PUBLISHED.txt"].includes(f) || /^BUILD_PROMPT-.*\.md$/.test(f);
+  (function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if (skip(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : all.push(p); } })("");
+}
+const publicCount = all.length;
+const SELF = path.normalize("tests/check.cjs"); // names the words it looks for, so it is skipped by those two rules
+const isText = p => !/\.(jpe?g|png|gif|webp|ico|woff2?)$/i.test(p);
 for (const p of all) ok(fs.statSync(path.join(ROOT, p)).size < 25e6, `${p} is over 25 MB`);
+// 9a. A finished public site: no working notes, release triggers, old versions, local paths or open TODOs.
+for (const p of all) {
+  const name = p.split(/[\\/]/);
+  ok(!/^BUILD_PROMPT-/.test(name[name.length - 1]) && !["PUBLISHED.txt"].includes(name[0]) && !name.includes("legacy-streamlit"), `${p}: working notes and the retired first version stay out of the repository`);
+  if (!isText(p)) continue;
+  const s = read(p);
+  ok(!/\b[A-Za-z]:[\\/]+Users[\\/]|\/(?:Users|home)\/[A-Za-z]/.test(s), `${p}: contains a path on someone's computer`);
+  if (!p.includes("vendor") && p !== SELF) ok(!/\b(TODO|FIXME|XXX)\b/.test(s), `${p}: has an open TODO or FIXME`);
+}
+for (const l of ["BUILD_PROMPT-*.md", "PUBLISHED.txt", "legacy-streamlit/"]) ok(read(".gitignore").split(/\r?\n/).includes(l), `.gitignore: ${l} is missing`);
+// 9b. Every local link in a Markdown file and every "see <file>" note in the tests points to a file that exists.
+for (const p of all.filter(p => p.endsWith(".md"))) for (const m of read(p).matchAll(/\]\(([^)#\s]+)(?:#[^)]*)?\)/g)) {
+  if (/^(https?:|mailto:)/.test(m[1])) continue;
+  ok(fs.existsSync(path.join(ROOT, path.dirname(p), m[1])), `${p}: link to missing ${m[1]}`);
+}
+for (const p of all.filter(p => /^tests[\\/]/.test(p) && p !== SELF)) ok(!/see README/.test(read(p)), `${p}: points to a README section; the setup notes are in docs/maintenance-v1.md`);
 
-// 9b. No key or secret in any file, and the files that could hold one are kept out of git.
+// 9c. No key or secret in any file, and the files that could hold one are kept out of git.
 const SECRET = /sk-ant-[a-z0-9]+-[\w-]{20,}|\b(?:ANTHROPIC_API_KEY|CLOUDFLARE_API_TOKEN)["']?\s*[:=]\s*["']?[\w-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY/;
-for (const p of all) if (!/\.(jpe?g|png|ico|woff2?)$/i.test(p)) ok(!SECRET.test(read(p)), `${p}: looks like it contains a key or secret`);
-for (const p of all) ok(!/(^|[\\/])\.(dev\.vars|env)/.test(p), `${p}: a secrets file must not be in this folder`);
+const local = []; // every file in this folder, ignored ones too: a key must not sit here even if git would skip it
+(function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules", ".wrangler"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : local.push(p); } })("");
+for (const p of local) if (isText(p)) ok(!SECRET.test(read(p)), `${p}: looks like it contains a key or secret`);
+for (const p of local) ok(!/(^|[\\/])\.(dev\.vars|env)/.test(p), `${p}: a secrets file must not be in this folder`);
 for (const l of ["node_modules/", ".dev.vars*", ".wrangler/", ".env"]) ok(read(".gitignore").split(/\r?\n/).includes(l), `.gitignore: ${l} is missing`);
-// 9c. The one check between an AI answer and the cart.
+// 9d. The one check between an AI answer and the cart.
 const cl = raw => Core.cleanLine(menu, raw);
 ok(cl({ id: "not-a-drink" }) === null && cl({ id: "constructor" }) === null && cl({ id: "egg-pudding" }) === null && cl(null) === null, "cleanLine: only real drinks");
 ok(JSON.stringify(cl({ id: "avocado-smoothie", size: "XXL", sugar: 7, ice: "Hot", toppings: ["egg-pudding", "egg-pudding", "gold", 5], qty: 9999, price: 1, note: "<b>" })) ===
@@ -130,6 +156,7 @@ const Bot = sandbox.Chatbot, byId = Core.byId(menu);
 for (const [k, v] of Object.entries(Bot.TEXTS)) ok(v.length === 2 && v[0] && v[1], `chat text ${k}: needs English and Vietnamese`);
 ok(/not an AI/.test(Bot.TEXTS.sub[0]) && /không phải AI/.test(Bot.TEXTS.sub[1]), "while the rules answer, the chat window must say it is not an AI");
 for (const k of ["sub_ai", "hi_ai"]) ok(/\bAI\b/.test(Bot.TEXTS[k][0]) && /\bAI\b/.test(Bot.TEXTS[k][1]), `chat text ${k} must say that an AI answers`);
+for (const [k, v] of Object.entries(Bot.TEXTS)) ok(!/claude|anthropic|chatgpt|openai|gemini/i.test(v.join(" ")), `chat text ${k}: must say it is an AI without naming the AI vendor`);
 ok(/personal or payment/.test(Bot.TEXTS.note[0]) && /wrong/.test(Bot.TEXTS.sub_ai[0]), "the chat window must warn about wrong answers and personal details");
 ok(!Bot.aiOn(), "opened by double-click the AI is off");
 ok(Bot.mask("call 0912 345 678 or +84912345678, a.b@c.vn, 4111 1111 1111 1111; PL1688, 45.000 to 52.000, 2 cups") === "call [removed] or [removed], [removed], [removed]; PL1688, 45.000 to 52.000, 2 cups", "phone, card and e-mail are removed before sending: " + Bot.mask("call 0912 345 678 or +84912345678, a.b@c.vn, 4111 1111 1111 1111; PL1688, 45.000 to 52.000, 2 cups"));
@@ -170,6 +197,6 @@ for (const i of menu.items) if (i.category !== "topping") { await adds("Add " + 
 for (const q of ["what is the capital of France", "asdfgh", "thời tiết ngày mai thế nào", "1+1"]) { const before = JSON.stringify(saved.cart), r = await ask(q); ok(r.unknown && r.chips.length >= 4 && JSON.stringify(saved.cart) === before, `chat must admit it does not understand "${q}" -> ${r.text}`); }
 { const st = Bot.newState(); saved.cart = []; await ask("add a taro milk tea", st); await ask("undo", st); ok(saved.cart.length === 0, "chat: undo empties the cart again"); }
 
-console.log(fails ? `\n${fails} check(s) failed` : `All checks passed. Upload batches: ${rest.length} site files, ${photos.length} in assets, ${legacy.length} in legacy-streamlit.`);
+console.log(fails ? `\n${fails} check(s) failed` : `All checks passed. ${publicCount} files would be public.`);
 process.exit(fails ? 1 : 0);
 })();

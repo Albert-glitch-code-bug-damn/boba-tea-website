@@ -1,7 +1,7 @@
 /* Checks the live chat server with real AI answers (about 3 messages, well under 1 US cent):
      node tests/live.cjs        or, in the folder worker/:  npm run check
    The site in this folder is opened in a headless browser as if it were already published on GitHub Pages, so the real
-   "only my website" rule is tested too. Needs Playwright (see README, "Checks"). */
+   "only my website" rule is tested too. Needs Playwright (see docs/maintenance-v1.md, "Checks"). */
 const fs = require("fs"), path = require("path"), vm = require("vm"), { chromium } = require("playwright");
 const ROOT = path.resolve(__dirname, ".."), read = f => fs.readFileSync(path.join(ROOT, f), "utf8");
 const URL_ = /url: "(https:[^"]+)"/.exec(read("js/chatbot.js"))[1], ORIGIN = /"ALLOWED_ORIGINS": "([^",]+)/.exec(read("worker/wrangler.jsonc"))[1], SITE = ORIGIN + "/boba-tea-website/";

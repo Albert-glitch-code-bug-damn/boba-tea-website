@@ -74,7 +74,7 @@
     open: ["Open chat", "Mở trò chuyện"], close: ["Close chat", "Đóng trò chuyện"], fab: ["Ask us", "Hỏi quán"],
     restart: ["Start over", "Bắt đầu lại"], ph: ["Ask about drinks, prices, orders…", "Hỏi về món, giá, đơn hàng…"],
     send: ["Send", "Gửi"], input: ["Your message", "Tin nhắn của bạn"], you: ["You", "Bạn"],
-    sub_ai: ["AI assistant (Claude). Answers can be wrong.", "Trợ lý AI (Claude). Câu trả lời có thể sai."],
+    sub_ai: ["AI assistant. Answers can be wrong.", "Trợ lý AI. Câu trả lời có thể sai."],
     note: ["An AI service reads your messages. Please do not type personal or payment details.", "Dịch vụ AI sẽ đọc tin nhắn. Vui lòng không nhập thông tin cá nhân hay thanh toán."],
     note_rules: ["Please do not type personal or payment details.", "Vui lòng không nhập thông tin cá nhân hay thanh toán."],
     hi_ai: ["Hi! I am Pearlie's AI assistant. Tell me what you feel like and I can suggest a drink, add it to your cart, or check an order. I can make mistakes, so please check your cart before you pay.",

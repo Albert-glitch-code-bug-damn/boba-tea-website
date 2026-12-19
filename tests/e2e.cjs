@@ -1,7 +1,7 @@
 /* Browser test with Playwright. Opens the site from disk (file://) by default, or from a URL:
      node tests/e2e.cjs                         (double-click mode)
      node tests/e2e.cjs http://localhost:8000/  (like GitHub Pages)
-   Needs Playwright: see README "Checks". Uses Playwright's own browser, or the installed Chrome or Edge.
+   Needs Playwright: see docs/maintenance-v1.md, "Checks". Uses Playwright's own browser, or the installed Chrome or Edge.
    Saves the screenshots to docs/screenshots/. */
 const path = require("path"), fs = require("fs"), { pathToFileURL } = require("url");
 const { chromium } = require("playwright");
