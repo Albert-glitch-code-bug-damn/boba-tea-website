@@ -1,9 +1,12 @@
-/* Checkout: details, pickup slot or delivery address, payment, validation, place the order. */
+/* Checkout: details, pickup slot or delivery address, payment, validation, place the order.
+   The shop's server works out the prices again and gives the order its code (js/store.js, worker/src/shop.js). */
 (function () {
   const { t, field } = I18N, { esc, $, $$ } = UI;
   UI.watch = ["pearlie.menuEdits.v1", "pearlie.promos.v1"];
   const form = { name: "", phone: "", mode: "pickup", slot: "", address: "", payment: "cash", note: "" };
-  let errors = {}, busy = false;
+  let errors = {}, busy = false, failed = "";
+  /** What a refusal of the server means for the customer (reasons from worker/src/shop.js and worker/src/index.js). */
+  const WHY = { changed: "err_changed", invalid: "err_invalid", visitor_minute: "err_rate", visitor_day: "err_rate_day", shop_day: "err_shop_day", db_limit: "err_db_limit", local: "err_local", bad_request: "err_save" };
 
   /** A placeholder QR-like pattern. It is decoration only, not a payable code. */
   function qr() {
@@ -38,7 +41,8 @@
       <h1>${t("checkout")}</h1>
       <div class="two">
         <form class="panel" id="f" novalidate>
-          <p class="alert err" id="form-err" role="alert">${Object.keys(errors).length ? t("fix_fields") : ""}</p>
+          <p class="alert info" id="demo-note">${t("demo_notice")}</p>
+          <p class="alert err" id="form-err" role="alert">${failed || (Object.keys(errors).length ? t("fix_fields") : "")}</p>
           <section class="form-section"><h2>${t("your_details")}</h2>
             <div class="form-grid">
               <div class="field"><label for="name">${t("your_name")}</label><input id="name" type="text" autocomplete="name" maxlength="60" value="${esc(form.name)}"${inv("name")} aria-describedby="name-e"><p class="error" id="name-e">${err("name")}</p></div>
@@ -81,6 +85,7 @@
 
   async function place(menu, promos, cart) {
     if (busy) return;
+    failed = "";
     errors = Core.validateCheckout(form);
     if (Object.keys(errors).length) {
       render();
@@ -91,12 +96,7 @@
     busy = true;
     const delivery = form.mode === "delivery";
     const tot = Core.totals(menu, promos, cart, Store.getCartPromo(), delivery);
-    const orders = await Store.listOrders();
-    const active = orders.filter(o => o.status === "new" || o.status === "preparing").length;
-    const now = Core.nowVN();
-    const slot = delivery ? 0 : Core.parseVN(form.slot);
-    const order = {
-      createdAt: Core.fmtVN(now), readyAt: Core.fmtVN(Core.estimateReady(tot.cups, active, slot, delivery, now)),
+    const order = { // the server sets the time, the ready time, the code and the status
       name: form.name.trim(), phone: Core.normalizePhone(form.phone), mode: form.mode,
       address: delivery ? form.address.trim() : "", slot: delivery ? "" : form.slot, payment: form.payment, note: form.note.trim(),
       subtotal: tot.subtotal, discount: tot.discount, deliveryFee: tot.deliveryFee, total: tot.total,
@@ -108,7 +108,9 @@
       Store.setCart([]); Store.setCartPromo("");
       location.href = "track.html?code=" + encodeURIComponent(saved.code) + "&new=1";
     } catch (e) {
-      busy = false; render(); $("#form-err").textContent = t("err_save");
+      busy = false; failed = t(WHY[e.reason] || (e.reason === "down" || e.reason === "db_down" ? "err_down" : "err_save"));
+      if (e.reason === "invalid") (e.data.fields || []).forEach(k => { errors[k] = k === "slot" ? "err_slot" : "fix_fields"; });
+      render(); $("#form-err").scrollIntoView({ block: "center" });
     }
   }
 })();

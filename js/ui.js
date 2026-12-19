@@ -29,8 +29,13 @@
             <span class="cart-label">${t("nav_cart")}</span><span class="count" aria-hidden="true"${n ? "" : " hidden"}>${n}</span>
           </a>
         </div>
-      </div>`;
+      </div>${serverNote()}`;
     $("#lang-btn").onclick = () => { I18N.setLang(I18N.lang === "en" ? "vi" : "en"); rerender(); };
+  }
+  /** A plain notice under the header when the shop's server or database cannot be used: browsing still works, ordering does not. */
+  function serverNote() {
+    const s = Store.status();
+    return s.ok === false ? `<p class="server-note" id="server-note" role="status">${t("srv_" + (["local", "down", "db_down", "db_limit"].includes(s.reason) ? s.reason : "down"))}</p>` : "";
   }
   function footer() {
     $("#site-footer").innerHTML = `<p>${t("footer")}</p><p><a href="credits.html">${t("credits")}</a> · <a href="admin.html">${t("nav_admin")}</a></p>`;
@@ -79,7 +84,7 @@
     renderFn = fn || renderFn;
     rerender();
     // Another tab changed the cart, orders or menu: refresh. Only re-render for keys this page cares about.
-    Store.onChange(key => { if (key === "pearlie.cart.v1") header(); if (UI.watch.includes(key)) renderFn(); });
+    Store.onChange(key => { if (key === "pearlie.cart.v1" || key === "pearlie.server") header(); if (UI.watch.includes(key)) renderFn(); });
   }
 
   let toastTimer;

@@ -17,14 +17,17 @@ const html = fs.readdirSync(ROOT).filter(f => f.endsWith(".html"));
 const js = [];
 (function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if (fs.statSync(path.join(ROOT, p)).isDirectory()) walk(p); else if (f.endsWith(".js") && !p.includes("vendor")) js.push(p); } })("js");
 
-// 1. Opening by double-click (file://) blocks fetch() and ES modules: never use them.
+// 1. Opening by double-click (file://) blocks fetch() and ES modules: never use them. The only calls to a server are the two AI
+//    assistants and js/store.js (the shop's database), and each of them is skipped on file://.
+const CALLERS = { "js/chatbot.js": /\bfetch\(AI\.url,/, "js/pages/admin-ai.js": /\bfetch\(AI\.url,/, "js/store.js": /\bfetch\(API\.url \+ path,/ };
 for (const f of [...html, ...js]) {
-  const s = read(f);
-  ok(!/\bfetch\((?!AI\.url,)/.test(s), `${f}: fetch() does not work on file:// (only the call to the AI server is allowed, and it is skipped there)`);
+  const s = read(f), allowed = CALLERS[f.replace(/\\/g, "/")];
+  ok(!/\bfetch\(/.test(allowed ? s.replace(new RegExp(allowed.source, "g"), "") : s), `${f}: fetch() does not work on file:// (only the AI assistants and js/store.js may call a server, and they skip it there)`);
+  if (allowed) ok(/const web = [^\n]*https\?:/.test(s), `${f}: must skip its server calls when opened by double-click`);
   ok(!/type=["']module["']|^\s*import\s/m.test(s), `${f}: ES modules do not work on file://`);
 }
-// 2. Only js/store.js may touch saved data (the rule that keeps the Supabase swap to one file).
-for (const f of js) if (!f.endsWith("store.js") && !f.endsWith("i18n.js")) ok(!/localStorage|sessionStorage/.test(read(f)), `${f}: storage access outside js/store.js`);
+// 2. Only js/store.js may touch saved data, in the browser or in the database (so the pages never need to know where it lives).
+for (const f of js) if (!f.endsWith("store.js") && !f.endsWith("i18n.js")) ok(!/localStorage|sessionStorage|indexedDB|\/api\//.test(read(f)), `${f}: storage or database access outside js/store.js`);
 // 3. Every local file an HTML page or the menu points to exists.
 for (const f of html) for (const m of read(f).matchAll(/(?:src|href)="([^"#?]+)"/g)) {
   if (/^(https?:|mailto:|data:)/.test(m[1])) continue;
@@ -71,7 +74,7 @@ ok(demo.length === 687, `expected 687 demo orders, got ${demo.length}`);
 ok(new Set(demo.map(o => o.code)).size === demo.length, "duplicate demo order codes");
 for (const o of demo) {
   ok(o.lines.reduce((s, l) => s + l.unit * l.qty, 0) === o.subtotal && o.subtotal - o.discount + o.deliveryFee === o.total, `${o.code}: totals do not add up`);
-  ok(o.lines.every(l => ids.has(l.id) && l.unit === Core.unitPrice(menu, l)), `${o.code}: unknown drink or old price, rerun tools/make-demo-orders-v2.cjs and raise DEMO_VERSION`);
+  ok(o.lines.every(l => ids.has(l.id) && l.unit === Core.unitPrice(menu, l)), `${o.code}: unknown drink or old price, rerun tools/make-demo-orders-v2.cjs, then "npm run seed-demo" in worker/`);
 }
 const soldIds = new Set(demo.flatMap(o => o.lines.map(l => l.id)));
 for (const i of menu.items) if (i.category !== "topping") ok(soldIds.has(i.id), `${i.id}: not in the demo orders, so the dashboard never shows it`);
@@ -95,11 +98,52 @@ ok(Object.keys(Core.validateCheckout({ name: "A", phone: "", mode: "delivery", a
 const at = Date.UTC(2026, 11, 9, 23, 0); // 23:00: closed, so tomorrow from 08:15
 const ps = Core.pickupSlots(menu, at);
 ok(ps.tomorrow && Core.hhmm(ps.slots[0]) === "08:15" && Core.hhmm(ps.slots[ps.slots.length - 1]) === "21:45", "pickup slots when closed");
-// 8. Sign-in hash: the fallback SHA-256 matches Node's, and the stored hash is the real login.
-for (const s of ["", "abc", "admin:Pearlie-Admin-2026", "x".repeat(200)])
-  ok(Core.sha256Hex(new TextEncoder().encode(s)) === crypto.createHash("sha256").update(s).digest("hex"), `sha256 fallback for length ${s.length}`);
-ok(read("js/store.js").includes(crypto.createHash("sha256").update("admin:Pearlie-Admin-2026").digest("hex")), "ADMIN_HASH does not match the documented login");
-ok(!/Pearlie-Admin-2026/.test(js.map(read).join("")), "plain password found in site code");
+// 8. Sign-in is checked by the server (worker/src/auth.js), never in the browser. The old browser-side hash and the old public
+//    admin password are gone for good; the only public login is the read-only demo, and the page and README show the real one.
+for (const s of ["", "abc", "x".repeat(200)]) ok(Core.sha256Hex(new TextEncoder().encode(s)) === crypto.createHash("sha256").update(s).digest("hex"), `sha256 fallback for length ${s.length}`);
+ok(!/ADMIN_HASH|sha256|subtle/.test(read("js/store.js")), "js/store.js: no sign-in check in the browser; the server checks passwords");
+for (const p of [...html, ...js, "README.md", "docs/maintenance-v1.md", "tests/e2e.cjs", "tests/ai.cjs", "tests/live.cjs", "worker/wrangler.jsonc"]) ok(!/Pearlie-Admin-2026|206763ee0a4ad2db/.test(read(p)), `${p}: the old public admin password or its hash is back`);
+{ const w = read("worker/wrangler.jsonc"), v = k => (new RegExp(`"${k}":\\s*"([^"]*)"`).exec(w) || [])[1], demoUser = v("VIEWER_USER"), demoPass = v("VIEWER_PASSWORD");
+  ok(demoUser && demoPass && read("js/pages/admin.js").includes(`user: "<b>${demoUser}</b>", pass: "<b>${demoPass}</b>"`), "the login page must show the read-only demo login of worker/wrangler.jsonc");
+  ok(read("README.md").includes(`Username: ${demoUser}`) && read("README.md").includes(`Password: ${demoPass}`), "README.md must show the read-only demo login of worker/wrangler.jsonc");
+  ok(v("ADMIN_USER") && v("ADMIN_USER") !== demoUser && !/"ADMIN_PASSWORD"\s*:|"SESSION_SECRET"\s*:/.test(w), "worker/wrangler.jsonc: the full admin's password and the session secret are Cloudflare secrets, not settings");
+  ok(+v("LOGIN_PER_MINUTE") <= 10 && +v("LOGIN_PER_DAY") <= 50 && +v("ORDER_PER_MINUTE") <= 10 && +v("ORDER_PER_DAY") <= 50 && +v("ORDERS_ALL_PER_DAY") <= 2000 && +v("TRACK_PER_MINUTE") <= 60, "worker/wrangler.jsonc: sign-in, order and look-up limits must stay small"); }
+{ const a = read("worker/src/auth.js");
+  ok(/timingSafeEqual/.test(a) && /crypto\.subtle\.verify\("HMAC"/.test(a) && !/===\s*env\.ADMIN_PASSWORD|env\.ADMIN_PASSWORD\s*===/.test(a), "worker/src/auth.js: passwords and sessions are compared in constant time");
+  ok(/SESSION_HOURS = 8;/.test(a) && /s\.u > Date\.now\(\)/.test(a) && /length >= 32/.test(a), "worker/src/auth.js: sessions expire after 8 hours and need a long secret"); }
+for (const t of ["tools/new-admin-password.cjs", "tools/backup-db.cjs", "tools/new-owner-key.cjs"]) ok(/startsWith\(ROOT \+ path\.sep\)/.test(read(t)), `${t}: saves its file outside the project folder`);
+ok(!/console\.log\([^)]*password(?! stored)/i.test(read("tools/new-admin-password.cjs").replace(/New admin password stored/g, "")) && /secret", "bulk"/.test(read("tools/new-admin-password.cjs")) && /input: secrets/.test(read("tools/new-admin-password.cjs")), "tools/new-admin-password.cjs: sends the password to Cloudflare through stdin and never prints it");
+
+// 8b. The database: one schema in migrations, every price worked out again on the server, personal details only for the full admin.
+{ const sh = read("worker/src/shop.js"), ix = read("worker/src/index.js"), w = read("worker/wrangler.jsonc");
+  const migs = fs.readdirSync(path.join(ROOT, "worker/migrations")).sort(), schema = migs.map(f => read("worker/migrations/" + f)).join("\n");
+  ok(migs.length && migs.every((f, i) => new RegExp(`^${String(i + 1).padStart(4, "0")}_[a-z0-9_]+\\.sql$`).test(f)), "worker/migrations: files are numbered 0001_..., 0002_... without gaps");
+  ok(["orders", "menu_edits", "added_items", "photos", "promos", "meta"].every(tb => new RegExp(`CREATE TABLE ${tb} \\(`).test(schema)), "worker/migrations: the tables the Worker uses are created there");
+  ok(/"binding": "DB"/.test(w) && /"migrations_dir": "migrations"/.test(w) && /"crons": \["5 17 \* \* \*"\]/.test(w), "worker/wrangler.jsonc: the database binding DB and the daily housekeeping at 00:05 Vietnam time");
+  const create = sh.slice(sh.indexOf("export async function createOrder"), sh.indexOf("const COLS"));
+  ok(/Core\.totals\(menu, shop\.promos, lines/.test(create) && /shopData\(env, true\)/.test(create) && !/\bb\.(subtotal|discount|deliveryFee|total|unit|readyAt|createdAt|code|status|demo)\b/.test(create) && /tot\.total !== b\.expect/.test(create),
+    "worker/src/shop.js: an order's prices, totals, code, time and status come from the server, never from the browser");
+  ok(!/name|phone|address|note|slot/.test(/const COLS = "([^"]+)"/.exec(sh)[1]) && /role === "admin" \? ", name, phone, address, slot, note"/.test(sh), "worker/src/shop.js: personal details are read only for the full admin");
+  ok(/if \(who === "admin"\) Object\.assign\(o, \{ name/.test(sh) && /who === "admin" \? \{ note/.test(sh), "worker/src/shop.js: only the full admin's orders carry names, phones, addresses and notes");
+  ok(!/Math\.random/.test(sh + ix + read("worker/src/auth.js")) && /crypto\.getRandomValues/.test(sh), "order codes and sessions use the crypto random generator");
+  ok(/keepDays: 30, personalDays: 7/.test(sh) && /DELETE FROM orders WHERE demo = 0 AND created_at < \?/.test(sh), "worker/src/shop.js: visitors' orders lose personal details after 7 days and are deleted after 30");
+  ok(/added: 20, promos: 30, photo: 150000/.test(sh) && /no\(409, "full_items"/.test(sh) && /no\(409, "full_promos"/.test(sh) && /no\(413, "photo_big"/.test(sh), "worker/src/shop.js: added drinks, promo codes and photos are capped");
+  ok(/if \(role !== "admin"\) return refuse\(403, "read_only"\)/.test(ix) && ix.indexOf('refuse(403, "read_only")') < ix.indexOf("act(env, b)") && /if \(!role\) return refuse\(401, "session"\)/.test(ix), "worker/src/index.js: admin routes need a session, and changes need the full admin");
+  ok(/sessionRole\(request, env\)\)\) return refuse\(401, "session"\)/.test(ix.slice(ix.indexOf("async function admin("))), "worker/src/index.js: the admin AI needs a session");
+  ok(/count\("order",/.test(ix) && /count\("orders_all",/.test(ix) && /count\("track",/.test(ix) && /count\("login",/.test(ix), "worker/src/index.js: orders, look-ups and sign-ins are rate-limited");
+  ok(!/b\.orders|packOrders\(orders\)/.test(read("js/pages/admin-ai.js")) && /ordersForAI\(env\)/.test(ix) && !/b\.orders|b\.items|b\.promos/.test(read("worker/src/admin.js")), "the admin AI reads the orders from the database, never from the browser");
+  }
+// 8c. Order codes: random, easy to read, found in a message, and both sides agree on them.
+ok(Core.CODE_CHARS.length === 31 && !/[01ILO]/.test(Core.CODE_CHARS), "order codes leave out 0, 1, I, L and O");
+ok(Core.orderCode("where is pl7k3m9qx2?") === "PL7K3M9QX2" && Core.orderCode("PL1500") === "PL1500" && Core.orderCode("PL-1500") === "PL1500" && Core.orderCode("7k3m9qx2", true) === "PL7K3M9QX2" &&
+   Core.orderCode("please plantation") === "" && Core.orderCode("PLABCDEFGH") === "" && Core.orderCode("PL23456789") === "" && Core.orderCode("x PL7K3M9QX2 y", true) === "", "Core.orderCode");
+ok(read("worker/src/prompt.js").includes("Core.orderCode(a.order, true)") && !/\\d\{3,6\}/.test(read("js/chatbot.js")), "the chat and its server read order codes with Core.orderCode only");
+{ const m = Core.applyShop(menu, { edits: { "thai-milk-tea": { price: 50000 }, "egg-coffee": { hidden: true }, "taro-cloud-milk-tea": { photo: "/api/photo/x?v=1" } }, added: [{ id: "new-tea", category: "milk-tea", name: "New", price: 54000 }] }, false, "https://w");
+  ok(m.items.find(i => i.id === "thai-milk-tea").price === 50000 && !m.items.some(i => i.id === "egg-coffee") && m.items.find(i => i.id === "taro-cloud-milk-tea").photo === "https://w/api/photo/x?v=1" && m.items.find(i => i.id === "new-tea").added && menu.items.find(i => i.id === "thai-milk-tea").price !== 50000,
+    "Core.applyShop: prices, hidden drinks, photos and added drinks, without changing data/menu.js"); }
+// 8d. Plain words for the people using it: the demo notice at checkout, and no text that says orders live in each browser.
+ok(/do not enter your real name/.test(I18N.STRINGS.demo_notice[0]) && /không nhập/.test(I18N.STRINGS.demo_notice[1]) && read("js/pages/checkout.js").includes('t("demo_notice")'), "checkout must ask visitors not to enter real personal details");
+for (const p of [...js, "README.md", "docs/maintenance-v1.md", "worker/src/prompt.js", "worker/src/admin.js"]) ok(!/(orders?|data)[^.\n]{0,40}(in|on) (each|this|that|the customer's|their own) (browser|device)|each browser keeps|only in that browser|DEMO_VERSION|Supabase/i.test(read(p)), `${p}: still says that orders live in each browser`);
 // 9. The files that would go public: what git would commit (tracked plus new, minus .gitignore). Without git, every
 //    file except the folders and working notes that .gitignore keeps out.
 let all;
@@ -138,6 +182,7 @@ const local = []; // every file in this folder, ignored ones too: a key must not
 (function walk(d) { for (const f of fs.readdirSync(path.join(ROOT, d))) { const p = path.join(d, f); if ([".git", "node_modules", ".wrangler"].includes(f)) continue; fs.statSync(path.join(ROOT, p)).isDirectory() ? walk(p) : local.push(p); } })("");
 for (const p of local) if (isText(p)) ok(!SECRET.test(read(p)), `${p}: looks like it contains a key or secret`);
 for (const p of local) ok(!/(^|[\\/])\.(dev\.vars|env)/.test(p), `${p}: a secrets file must not be in this folder`);
+for (const f of all.filter(p => /\.(sql|sqlite3?|db)$/i.test(p))) ok(/^worker[\\/]migrations[\\/]/.test(f), `${f}: database files and backups (they hold customers' details) stay out of the repository`);
 for (const l of ["node_modules/", ".dev.vars*", ".wrangler/", ".env"]) ok(read(".gitignore").split(/\r?\n/).includes(l), `.gitignore: ${l} is missing`);
 // 9d. The one check between an AI answer and the cart.
 const cl = raw => Core.cleanLine(menu, raw);
@@ -188,10 +233,10 @@ for (const f of html) {
   ok(c && c[1] === CSP.exec(read("index.html"))[1], `${f}: needs the same Content-Security-Policy as index.html`);
   ok(!/<script[^>]+src="(https?:)?\/\//.test(s) && !/<script>/.test(s) && !/\son[a-z]+=/.test(s), `${f}: no scripts from other servers, inline scripts or onclick-style attributes`);
 }
-{ const c = (CSP.exec(read("index.html")) || [])[1] || "", hosts = ["js/chatbot.js", "js/pages/admin-ai.js"].map(f => new URL(/url: "(https:[^"]+)"/.exec(read(f))[1]).origin);
+{ const c = (CSP.exec(read("index.html")) || [])[1] || "", hosts = ["js/chatbot.js", "js/pages/admin-ai.js", "js/store.js"].map(f => new URL(/url: "(https:[^"]+)"/.exec(read(f))[1]).origin);
   ok(/script-src 'self'(;|$)/.test(c) && /object-src 'none'/.test(c) && /base-uri 'none'/.test(c) && !/unsafe-eval/.test(c), "CSP: scripts only from the site itself");
-  ok(hosts.every(h => c.includes("connect-src " + h)), "CSP: connect-src must allow the AI server and nothing else: " + hosts); }
-for (const f of [...js, "worker/src/index.js", "worker/src/admin.js", "worker/src/prompt.js", "worker/src/guard.js", "tests/check.cjs", "tests/ai.cjs", "tests/e2e.cjs", "tests/live.cjs"])
+  ok(new Set(hosts).size === 1 && /connect-src (\S+);/.exec(c)[1] === hosts[0] && c.includes("img-src 'self' data: blob: " + hosts[0] + ";"), "CSP: pages may send data only to the shop's server, and load photos only from it: " + hosts); }
+for (const f of [...js, ...fs.readdirSync(path.join(ROOT, "worker/src")).map(f => "worker/src/" + f), ...fs.readdirSync(path.join(ROOT, "tools")).map(f => "tools/" + f), "tests/check.cjs", "tests/ai.cjs", "tests/e2e.cjs", "tests/live.cjs", "tests/local.cjs"])
   ok(!/[\u200b-\u200f\u2028-\u202e]/.test(read(f)), `${f}: contains an invisible character (write it as \\u escape)`);
 // 9k. The Worker's settings: model prices that match the model, and no key in them.
 const PRICES = { "claude-haiku-5-5": { in: 0.1, out: 0.5 }, "claude-sonnet-5-5": { in: 2, out: 10, read: 0.1, write: 2.5 }, "claude-sonnet-5": { in: 2, out: 10 }, "claude-opus-5-5": { in: 4, out: 20, read: 0.2, write: 5 } };

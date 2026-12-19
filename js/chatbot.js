@@ -49,7 +49,7 @@
   async function runAI(a, text, ix, L, st) {
     let say1 = typeof a.reply === "string" ? a.reply.slice(0, 900).trim() : "";
     const parts = [], chips = [], list = x => Array.isArray(x) ? x : [];
-    const codeIn = t => { const m = /\bpl\s*-?\s*(\d{3,6})\b/i.exec(t); return m && "PL" + m[1]; };
+    const codeIn = t => Core.orderCode(t);
     const code = codeIn(String(a.order || "")) || (codeIn(say1) && codeIn(text));
     if (code) { const o = await orderInfo(code, ix, L, st); say1 = ""; parts.push(o.text); chips.push(...o.chips); } // what the site found, never what the AI says about an order
     else if (codeIn(say1)) { say1 = say(L, "ask_code"); chips.push(link(L, "l_track", "track.html")); }
@@ -136,11 +136,11 @@
     cart_promo: [" with {code}", " đã áp dụng {code}"],
     cart_edit: ["You can change amounts or remove drinks on the cart page.", "Bạn đổi số lượng hoặc xóa món ở trang giỏ hàng nhé."],
     // orders
-    ask_code: ["Please type your order code, for example PL1688. It is on your confirmation page.", "Bạn nhập mã đơn nhé, ví dụ PL1688. Mã nằm ở trang xác nhận."],
+    ask_code: ["Please type your order code, for example PL7K3M9QX2. It is on your confirmation page.", "Bạn nhập mã đơn nhé, ví dụ PL7K3M9QX2. Mã nằm ở trang xác nhận."],
     order: ["Order {code}: {status}.\n{lines}\nTotal {total}, placed {placed}.{eta}", "Đơn {code}: {status}.\n{lines}\nTổng {total}, đặt lúc {placed}.{eta}"],
     eta_p: [" Estimated ready: {t}.", " Dự kiến xong: {t}."], eta_d: [" Estimated delivery: {t}.", " Dự kiến giao: {t}."],
-    no_order: ["I cannot find order {code} on this device. Check the code, or type another one. Orders placed on another phone or computer are not visible here.",
-               "Không tìm thấy đơn {code} trên máy này. Bạn kiểm tra lại mã hoặc nhập mã khác. Đơn đặt ở máy khác sẽ không thấy ở đây."],
+    no_order: ["I cannot find order {code}. Check the code, or type another one.", "Không tìm thấy đơn {code}. Bạn kiểm tra lại mã hoặc nhập mã khác."],
+    order_down: ["I cannot look up orders right now, because the shop's server cannot be reached. Please try again later.", "Hiện mình chưa tra được đơn vì không kết nối được máy chủ của quán. Bạn thử lại sau nhé."],
     // shop facts
     hours: ["We are open every day {open}–{close}; last order {last}. Right now we are {now}.", "Quán mở cửa hằng ngày {open}–{close}, nhận đơn cuối lúc {last}. Hiện tại quán {now}."],
     now_open: ["open", "đang mở"], now_closed: ["closed, but you can order for our next opening", "đang đóng cửa, nhưng bạn vẫn đặt trước được"],
@@ -459,7 +459,8 @@
   }
 
   async function orderInfo(code, ix, L, st) {
-    const o = await Store.getOrder(code);
+    let o;
+    try { o = await Store.getOrder(code); } catch (e) { return { text: say(L, "order_down"), chips: [link(L, "l_track", "track.html?code=" + encodeURIComponent(code)), chip(L, "q_menu")] }; }
     if (!o) { st.wait = { kind: "code" }; return { text: say(L, "no_order", { code }), chips: [link(L, "l_track", "track.html"), chip(L, "q_menu")] }; }
     st.wait = null;
     const all = Core.byId(Store.menuSync(true)), at = Core.parseVN(o.createdAt);
@@ -480,8 +481,8 @@
   /** Messages with one exact meaning stay with the rules: instant, free and never misread. */
   function forRules(text, st, button) {
     if (button && !AI_CHIPS.some(k => TX[k].includes(text))) return true;
-    if (st.wait && (st.wait.kind === "code" ? /^\D*\d{4,6}\D*$/ : /^\s*[1-4]\s*$/).test(text)) return true;
-    return /^\s*pl\s*-?\s*\d{3,6}\s*$/i.test(text) || (!!st.undo && words(text).length <= 4 && has(words(text), W.undo));
+    if (st.wait && (st.wait.kind === "code" ? /^\D*\d{4,6}\D*$/.test(text) || !!Core.orderCode(text, true) : /^\s*[1-4]\s*$/.test(text))) return true;
+    return /^\s*pl/i.test(text) && !!Core.orderCode(text, true) || (!!st.undo && words(text).length <= 4 && has(words(text), W.undo));
   }
   /** One answer. history: earlier messages [{ who: "you" | "bot", text }]. button: the text came from a button. */
   async function reply(text, st, history, button) {
@@ -508,8 +509,8 @@
     if (!toks.length) return { text: say(L, "unknown"), chips: starters(L) };
 
     // --- order codes ---
-    const code = /\bpl\s*-?\s*(\d{3,6})\b/i.exec(text) || (wait && wait.kind === "code" && /^\D*(\d{4,6})\D*$/.exec(text));
-    if (code) return H(W.cancel) ? { text: say(L, "cancel"), chips: [link(L, "l_track", "track.html?code=PL" + code[1])] } : orderInfo("PL" + code[1], ix, L, st);
+    const code = Core.orderCode(text) || (wait && wait.kind === "code" && (Core.orderCode(text, true) || Core.orderCode("PL" + ((/^\D*(\d{4,6})\D*$/.exec(text) || [])[1] || ""), true)));
+    if (code) return H(W.cancel) ? { text: say(L, "cancel"), chips: [link(L, "l_track", "track.html?code=" + code)] } : orderInfo(code, ix, L, st);
     // --- answer to "which one?" ---
     if (wait && wait.kind === "which") {
       const n = /^\s*(?:number|no|số|so)?\s*([1-4])\s*$/i.exec(text), d = pickDrink(toks, ix, false);

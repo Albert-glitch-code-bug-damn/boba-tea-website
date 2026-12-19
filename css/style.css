@@ -37,6 +37,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav-link { text-decoration: none; color: var(--ink); padding: 8px 12px; border-radius: 999px; font-weight: 500; white-space: nowrap; }
 .nav-link:hover { background: var(--cream2); } .nav-link.active { background: var(--caramel-l); color: var(--caramel-d); font-weight: 600; }
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+/* Shown under the header when the shop's server or database cannot be used (js/ui.js) */
+.server-note { margin: 0; padding: 8px 16px; background: var(--amber-l); color: #5c3c00; font-size: .9rem; font-weight: 500; text-align: center; border-top: 1px solid var(--line); }
 .lang { border: 1px solid var(--line); background: #fff; border-radius: 999px; min-width: 44px; height: 40px; font-weight: 700; font-size: .85rem; cursor: pointer; }
 .lang:hover { border-color: var(--caramel); }
 .cart-link { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px; border-radius: 999px; background: var(--ink); color: #fff; text-decoration: none; font-weight: 600; }

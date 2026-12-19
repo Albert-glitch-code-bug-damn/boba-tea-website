@@ -1,15 +1,25 @@
-/* Pearlie chat server (Cloudflare Worker). The website sends a message here, this asks Claude, checks the answer and sends it
-   back. It exists so that the API key never reaches a browser. Settings: ../wrangler.jsonc.
+/* Pearlie's server (Cloudflare Worker). The website is static, so everything shared goes through here: the AI chat, the
+   admin AI, and the shop's database (D1, see src/shop.js). It exists so that no key, password or other visitor's data ever
+   reaches a browser. Settings: ../wrangler.jsonc.
 
-   POST /chat    customer chat     -> { ok: true, reply, drinks, add, order, promo, page }  or  { ok: false, reason }
-   POST /admin   admin AI          -> { ok: true, reply, owner, left, max }                  or  { ok: false, reason }
-   GET  /health  -> { on, admin, menu }  (menu = short code of the menu this server knows; tests/live.cjs compares it)
+   GET  /health                 -> { on, admin, menu, db }  (menu = short code of the menu this server knows; tests/live.cjs compares it)
+   POST /chat                   customer chat     -> { ok: true, reply, drinks, add, order, promo, page }  or  { ok: false, reason }
+   POST /admin                  admin AI (signed in) -> { ok: true, reply, owner, left, max }           or  { ok: false, reason }
+   GET  /api/shop               menu changes, added drinks and promo codes, for every page
+   GET  /api/photo/<id>         a photo uploaded on the admin page
+   POST /api/order              place an order: the server works out the prices and gives back the order with its code
+   GET  /api/order/<code>       one order for the tracking page, without personal details
+   POST /api/login              { user, pass } -> { ok, token, role, until }
+   GET  /api/admin/orders       every order (signed in; personal details only for the full admin)
+   POST /api/admin/status | item | add-item | promo     changes, full admin only
 
-   The two never mix: /chat has the customer instructions and no access to orders; /admin has its own instructions, its own
-   tool, its own budget and limits, and is the only place that reads the owner key (header X-Owner-Key). */
+   The customer chat and the admin AI never mix: /chat has the customer instructions and no access to orders; /admin has its
+   own instructions, its own tool, its own budget and limits, and is the only place that reads the owner key (X-Owner-Key). */
 import Anthropic from "@anthropic-ai/sdk";
 import { LIMITS, SYSTEM, SCHEMA, Core, userText, checkAnswer, menuVersion } from "./prompt.js";
 import { ADMIN_LIMITS, ADMIN_SYSTEM, TOOLS, adminRequest, runTool, checkAdminAnswer } from "./admin.js";
+import { checkLogin, newSession, sessionRole } from "./auth.js";
+import * as Shop from "./shop.js";
 export { Guard } from "./guard.js";
 
 const MAX_OUTPUT = 1500; // tokens of a chat answer, thinking included
@@ -42,6 +52,8 @@ async function readJson(request, max) {
 const client = env => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: env.CLAUDE_URL || "https://api.anthropic.com", timeout: 25000, maxRetries: 1 }); // CLAUDE_URL is only set by tests/ai.cjs
 const logError = (where, e) => console.error(where + " call failed:", e instanceof Anthropic.APIError ? `${e.status || "no answer"} ${e.type || e.name}` : e.name); // the kind of error, never a message or the key
 
+const HEADERS = { "/chat": "Content-Type", "/admin": "Content-Type, Authorization, X-Owner-Key" }; // what a page may send to each address
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url), origin = request.headers.get("Origin") || "";
@@ -50,17 +62,81 @@ export default {
     if (allowed) headers["Access-Control-Allow-Origin"] = origin;
     const send = (status, body, extra) => new Response(body ? JSON.stringify(body) : null, { status, headers: { ...headers, ...extra } });
     const refuse = (status, reason, retry, more) => send(status, { ok: false, reason, retry, ...more }, retry ? { "Retry-After": String(retry) } : {});
-    const route = url.pathname;
+    const route = url.pathname, api = route.startsWith("/api/");
 
-    if (route === "/health" && request.method === "GET") return send(200, { on: env.AI_ON === "yes" && !!env.ANTHROPIC_API_KEY, admin: env.ADMIN_AI_ON === "yes" && !!env.ANTHROPIC_API_KEY, menu: menuVersion() });
-    if (route !== "/chat" && route !== "/admin") return refuse(404, "not_found");
+    if (route === "/health" && request.method === "GET") {
+      const db = await Shop.safely(() => env.DB.prepare("SELECT value FROM meta WHERE key = 'demo_shift'").first()).then(r => !!r, () => false);
+      return send(200, { on: env.AI_ON === "yes" && !!env.ANTHROPIC_API_KEY, admin: env.ADMIN_AI_ON === "yes" && !!env.ANTHROPIC_API_KEY, menu: menuVersion(), db });
+    }
+    if (route.startsWith("/api/photo/") && request.method === "GET") { // a picture for an <img>: no Origin is sent, and it is public anyway
+      const bytes = await Shop.safely(() => Shop.photo(env, decodeURIComponent(route.slice(11)))).catch(() => null);
+      return bytes ? new Response(bytes, { headers: { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff", "Cross-Origin-Resource-Policy": "cross-origin" } }) : refuse(404, "not_found");
+    }
+    if (route !== "/chat" && route !== "/admin" && !api) return refuse(404, "not_found");
     if (!allowed) return refuse(403, "origin");
-    if (request.method === "OPTIONS") return send(204, null, { "Access-Control-Allow-Methods": "POST", "Access-Control-Allow-Headers": route === "/admin" ? "Content-Type, X-Owner-Key" : "Content-Type", "Access-Control-Max-Age": "86400" });
-    if (request.method !== "POST") return refuse(405, "method");
+    if (request.method === "OPTIONS") return send(204, null, { "Access-Control-Allow-Methods": api ? "GET, POST" : "POST", "Access-Control-Allow-Headers": HEADERS[route] || "Content-Type, Authorization", "Access-Control-Max-Age": "86400" });
     const guard = env.GUARD.get(env.GUARD.idFromName("all")), now = Core.nowVN(), day = Core.dayKey(now);
+    if (api) return shopRoute(request, env, guard, day, route, send, refuse);
+    if (request.method !== "POST") return refuse(405, "method");
     return route === "/chat" ? chat(request, env, guard, day, send, refuse) : admin(request, env, guard, now, day, send, refuse);
+  },
+  /** Once a day (the cron in wrangler.jsonc): move the demo orders forward, erase old personal details, delete old orders. */
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(Shop.safely(() => Shop.housekeeping(env, true)).catch(() => {}));
   }
 };
+
+/* ---------- /api/...: the shop's database ---------- */
+const lim = (env, k, fallback) => num(env[k], fallback);
+async function shopRoute(request, env, guard, day, route, send, refuse) {
+  const visitor = visitorId(request, day), get = request.method === "GET", post = request.method === "POST";
+  /** One more call in a pool of this connection; false (and the refusal is sent) when it is over a limit. */
+  const count = (pool, perMinute, perDay, who) => guard.begin({ pool, visitor: who || visitor, day, now: Date.now(), reserve: 0, budget: 1e12, perMinute, perDay });
+  const body = async max => { const r = await readJson(request, max); if (r.error) throw new Shop.ShopError(r.error[0], r.error[1]); return r.body; };
+  try {
+    if (route === "/api/shop" && get) return send(200, { ok: true, ...(await Shop.safely(() => Shop.shopData(env))) });
+
+    if (route.startsWith("/api/order/") && get) {
+      const no = await count("track", lim(env, "TRACK_PER_MINUTE", 20), lim(env, "TRACK_PER_DAY", 300));
+      if (no.reason) return refuse(429, no.reason, no.retry);
+      const o = await Shop.safely(() => Shop.getOrder(env, decodeURIComponent(route.slice(11))));
+      return o ? send(200, { ok: true, order: o }) : refuse(404, "not_found");
+    }
+    if (route === "/api/order" && post) {
+      const b = await body(Shop.SHOP_LIMITS.body);
+      const no = await count("order", lim(env, "ORDER_PER_MINUTE", 5), lim(env, "ORDER_PER_DAY", 20));
+      if (no.reason) return refuse(429, no.reason, no.retry);
+      const all = await count("orders_all", 1e6, lim(env, "ORDERS_ALL_PER_DAY", 500), "all"); // all visitors together: caps what the database takes in a day
+      if (all.reason) return refuse(503, "shop_day", all.retry);
+      return send(201, { ok: true, order: await Shop.safely(() => Shop.createOrder(env, b)) });
+    }
+    if (route === "/api/login" && post) {
+      const b = await body(1000);
+      const no = await count("login", lim(env, "LOGIN_PER_MINUTE", 5), lim(env, "LOGIN_PER_DAY", 20));
+      if (no.reason) return refuse(429, no.reason, no.retry);
+      const role = await checkLogin(env, b.user, b.pass);
+      if (!role) return refuse(401, "bad_login");
+      console.log("signed in as " + role); // the role only, never a name or password
+      return send(200, { ok: true, ...(await newSession(env, role)) });
+    }
+    if (route.startsWith("/api/admin/")) {
+      const role = await sessionRole(request, env);
+      if (!role) return refuse(401, "session");
+      if (route === "/api/admin/orders" && get) return send(200, { ok: true, role, orders: await Shop.safely(() => Shop.listOrders(env, role)) });
+      const act = { "/api/admin/status": Shop.setStatus, "/api/admin/item": Shop.updateItem, "/api/admin/add-item": Shop.addItem, "/api/admin/promo": Shop.savePromo }[route];
+      if (act && post) {
+        if (role !== "admin") return refuse(403, "read_only");
+        const b = await body(route === "/api/admin/status" || route === "/api/admin/promo" ? 1000 : Shop.SHOP_LIMITS.photoBody);
+        return send(200, { ok: true, ...(await Shop.safely(() => act(env, b))) });
+      }
+    }
+    return get || post ? refuse(404, "not_found") : refuse(405, "method");
+  } catch (e) {
+    if (e instanceof Shop.ShopError) return refuse(e.status, e.reason, e.more && e.more.retry, e.more);
+    console.error("Shop route failed:", e && e.name);
+    return refuse(500, "error");
+  }
+}
 
 /* ---------- POST /chat: the customer chat ---------- */
 async function chat(request, env, guard, day, send, refuse) {
@@ -99,6 +175,7 @@ async function chat(request, env, guard, day, send, refuse) {
 async function admin(request, env, guard, now, day, send, refuse) {
   const perDay = num(env.ADMIN_PER_DAY, 25);
   if (env.ADMIN_AI_ON !== "yes" || !env.ANTHROPIC_API_KEY) return refuse(503, "off", 1800);
+  if (!(await sessionRole(request, env))) return refuse(401, "session"); // signed in, as the read-only demo or the full admin
   const key = request.headers.get("X-Owner-Key"), visitor = visitorId(request, day);
   const owner = key ? await isOwner(key, env) : false;
   if (key && !owner) { // count wrong keys apart, so trying keys is slow and costs no questions
@@ -107,16 +184,24 @@ async function admin(request, env, guard, now, day, send, refuse) {
   }
   const { body, error } = await readJson(request, ADMIN_LIMITS.body);
   if (error) return refuse(...error);
-  const req = adminRequest(body, now);
-  if (!req) return refuse(400, "bad_request");
+  if (!adminRequest(body, now, { orders: [], added: [], promos: [] })) return refuse(400, "bad_request"); // no usable question: nothing is read or booked
   const pr = prices(env, "ADMIN_"), half = s => Math.ceil(s.length / 2); // these texts are mostly English and numbers: under 1 token per 2 characters
   // The most a question can cost: every round reads all earlier text again (booked at the cache-writing price) and writes the most it may.
-  const base = half(ADMIN_SYSTEM + JSON.stringify(TOOLS)) + req.text.length, perRound = ADMIN_LIMITS.output + 4 * ADMIN_LIMITS.result / 2;
+  // The question's text is booked at its longest (ADMIN_LIMITS.text), so the limits are checked before the database is read.
+  const base = half(ADMIN_SYSTEM + JSON.stringify(TOOLS)) + ADMIN_LIMITS.text, perRound = ADMIN_LIMITS.output + 4 * ADMIN_LIMITS.result / 2;
   let reserve = 0; for (let r = 0; r < ADMIN_LIMITS.rounds; r++) reserve += cost({ cache_creation_input_tokens: base + r * perRound, output_tokens: ADMIN_LIMITS.output }, pr);
   const pool = owner ? "owner" : "admin";
   const no = await guard.begin({ pool, visitor: owner ? "owner" : visitor, day, now: Date.now(), reserve, budget: Math.round(num(env[owner ? "OWNER_BUDGET_USD" : "ADMIN_BUDGET_USD"], 0) * 1e6),
     perMinute: num(env[owner ? "OWNER_PER_MINUTE" : "ADMIN_PER_MINUTE"], 5), perDay: owner ? 1e9 : perDay });
   if (no.reason) return refuse(no.reason === "budget" ? 503 : 429, no.reason, no.retry, { max: perDay });
+  let req;
+  try { // the figures come from the database, never from the browser
+    const [orders, shop] = await Shop.safely(() => Promise.all([Shop.ordersForAI(env), Shop.shopData(env)]));
+    req = adminRequest(body, now, { orders, added: shop.added, promos: shop.promos });
+  } catch (e) {
+    await guard.settle(pool, day, reserve, 0);
+    return refuse(e.status || 503, e.reason || "db_down", (e.more && e.more.retry) || 60);
+  }
 
   const messages = [{ role: "user", content: req.text }], ai = client(env);
   let spent = 0, msg;

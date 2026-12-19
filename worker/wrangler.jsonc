@@ -1,6 +1,9 @@
-// Settings of the chat server (Cloudflare Worker). After a change, run:  npm run deploy   (in this folder)
-// No key is here and none must ever be. The Claude API key and the owner key of the admin AI are stored at Cloudflare as
-// secrets:  npm run key  (Claude API key)  and  npm run owner-key  (makes a new owner key; see docs/maintenance-v1.md)
+// Settings of the shop's server (Cloudflare Worker): AI chat, admin AI and database. After a change, run:  npm run deploy   (in this folder)
+// No key or password is here and none must ever be. They are stored at Cloudflare as secrets:
+//   npm run key             the Claude API key
+//   npm run owner-key       makes a new owner key for the admin AI
+//   npm run admin-password  makes a new full-admin password (and a new SESSION_SECRET, which signs sessions)
+// See docs/maintenance-v1.md.
 {
   "name": "pearlie-chat",
   "main": "src/index.js",
@@ -9,6 +12,20 @@
   "preview_urls": false,
   "vars": {
     "ALLOWED_ORIGINS": "https://albert-glitch-code-bug-damn.github.io", // websites that may call it, separated by commas
+
+    // Admin sign-in. The read-only demo login is public on purpose: the login page and the README show it.
+    "VIEWER_USER": "demo",
+    "VIEWER_PASSWORD": "Pearlie-Demo-2026",
+    "ADMIN_USER": "admin",             // the full admin; its password is the secret ADMIN_PASSWORD
+    "LOGIN_PER_MINUTE": "5",          // sign-in attempts per visitor per minute
+    "LOGIN_PER_DAY": "20",            // sign-in attempts per visitor per day
+
+    // Orders (the database). A visitor is an internet connection.
+    "ORDER_PER_MINUTE": "5",          // orders per visitor per minute
+    "ORDER_PER_DAY": "20",            // orders per visitor per day
+    "ORDERS_ALL_PER_DAY": "500",      // orders of all visitors together per day: keeps the database far below its free limits
+    "TRACK_PER_MINUTE": "20",         // order look-ups per visitor per minute (tracking page and chat)
+    "TRACK_PER_DAY": "300",           // order look-ups per visitor per day
 
     // Customer chat (every page)
     "AI_ON": "yes",                  // "no" = switch the AI off; the site then uses its rule-based assistant
@@ -35,6 +52,10 @@
     "ADMIN_EFFORT": "medium",         // low answers faster; medium checks its figures more carefully
     "ADMIN_FALLBACK": "claude-sonnet-5" // a model at the same price that answers if the first declines a question; "" = none
   },
+  // The shop's database (Cloudflare D1, free plan). Schema: migrations/. Commands: docs/maintenance-v1.md, "The database".
+  "d1_databases": [{ "binding": "DB", "database_name": "pearlie-shop", "database_id": "3d2a6ff8-fbb0-42a5-b939-a766782babf0", "migrations_dir": "migrations" }],
+  // Every day at 00:05 Vietnam time (17:05 UTC): demo orders move forward, old personal details are erased, old orders deleted.
+  "triggers": { "crons": ["5 17 * * *"] },
   "durable_objects": { "bindings": [{ "name": "GUARD", "class_name": "Guard" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Guard"] }]
 }

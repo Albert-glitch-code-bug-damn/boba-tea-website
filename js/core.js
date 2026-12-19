@@ -147,6 +147,32 @@
   }
   const SORTS = { menu: null, low: (a, b) => a.price - b.price, high: (a, b) => b.price - a.price };
 
+  /* ---------- the shop's shared data (from the database, through the Worker) ---------- */
+  /** The menu with the admin's changes: shop = { edits: { id: { price, hidden, photo } }, added: [items] }.
+      photoBase (the server's address) is put in front of the photo paths the server gives. Used by js/store.js and by the Worker. */
+  function applyShop(base, shop, includeHidden, photoBase) {
+    const edits = (shop && shop.edits) || {}, added = (shop && Array.isArray(shop.added)) ? shop.added : [];
+    const items = base.items.concat(added.map(i => Object.assign({}, i, { added: true }))).map(i => {
+      const e = edits[i.id], out = Object.assign({}, i);
+      if (e) {
+        if (Number.isInteger(e.price)) out.price = e.price;
+        if (e.hidden) out.hidden = true;
+        if (typeof e.photo === "string" && e.photo) out.photo = (photoBase || "") + e.photo;
+      }
+      return out;
+    });
+    return Object.assign({}, base, { items: includeHidden ? items : items.filter(i => !i.hidden) });
+  }
+  /** Order codes: "PL" + 8 characters without 0, 1, I, L or O (so they are easy to read out), always with a digit and
+      a letter; the demo orders have "PL" + 4 digits. Finds a code in a text and writes it the standard way, or returns "".
+      whole = the text must be only a code (the "PL" may be left out). */
+  const CODE_CHARS = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+  function orderCode(text, whole) {
+    const s = String(text || "");
+    const m = whole ? /^\s*(?:pl\s*-?\s*)?(\d{3,6}|(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{8})\s*$/i.exec(s) : /\bpl\s*-?\s*(\d{3,6}|(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{8})\b/i.exec(s);
+    return m ? "PL" + m[1].toUpperCase() : "";
+  }
+
   /* ---------- sales figures: one definition for the dashboard (js/pages/admin.js) and the admin AI (worker/) ---------- */
   // Net sales = subtotal - discount. Delivery fees are left out, and so are cancelled orders (except in the status rows).
   const STATUSES = ["new", "preparing", "ready", "done", "cancelled"];
@@ -271,5 +297,5 @@
   window.Core = { nowVN, parseVN, fmtVN, hhmm, dayKey, dmy, vnd, byId, unitPrice, lineKey, addLine, findPromo, promoDiscount,
                   deliveryFee, totals, normalizePhone, isValidPhone, validateCheckout, pickupSlots, estimateReady,
                   imageSrc, plain, FILTERS, passes, matchesText, SORTS, defaultIce, cleanLine, sha256Hex, SUGAR, ICE,
-                  STATUSES, WEEKDAYS, GROUPS, lastDays, isDay, salesReport, packOrders, unpackOrders, csvCell };
+                  STATUSES, WEEKDAYS, GROUPS, lastDays, isDay, salesReport, packOrders, unpackOrders, csvCell, applyShop, orderCode, CODE_CHARS };
 })();

@@ -15,7 +15,7 @@
     let cart = Store.getCart();
     const code = Store.getCartPromo();
     let tot = Core.totals(menu, promos, cart, code, false);
-    if (tot.invalid.length) { // a drink or topping was taken off the menu: drop it and say so
+    if (tot.invalid.length && Store.menuFresh()) { // a drink or topping was taken off the menu: drop it and say so (only once the current menu is known)
       const all = Core.byId(Store.menuSync(true));
       gone = t("gone", { names: [...new Set(tot.invalid.map(l => all[l.id] ? field(all[l.id], "name") : l.id))].join(", ") });
       cart = cart.filter(l => !tot.invalid.includes(l));

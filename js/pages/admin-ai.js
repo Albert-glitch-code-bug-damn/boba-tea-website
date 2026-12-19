@@ -1,25 +1,22 @@
 /* Admin AI assistant: the "AI assistant" tab of the admin page. It answers questions about sales and orders, nothing else.
-   The browser sends the question and this browser's orders without any personal details (Core.packOrders: no code, name,
-   phone, address or note) to the shop's server (worker/, POST /admin). The server works out every figure with
-   Core.salesReport, the same code as the dashboard, and the AI explains them. It cannot change orders, menu, prices or codes.
+   The browser sends only the question, the language, the last few messages and the admin session to the shop's server
+   (worker/, POST /admin). The server reads the orders from the shop's database itself, without any personal details
+   (Core.packOrders: no code, name, phone, address or note), works out every figure with Core.salesReport, the same code as
+   the dashboard, and the AI explains them. It cannot change orders, menu, prices or codes.
    Limits and the owner key: worker/wrangler.jsonc and docs/maintenance-v1.md. Only admin.html loads this file. */
 (function () {
   "use strict";
   const { t } = I18N, { esc, $, $$ } = UI;
   const AI = Object.assign({ url: "https://pearlie-chat.pearlie-chat.workers.dev/admin", timeout: 60000 }, window.PEARLIE_ADMIN_AI); // PEARLIE_ADMIN_AI: only set by the tests
   const web = /^https?:$/.test(location.protocol); // a page opened by double-click may not call the server
-  const REASONS = ["down", "off", "visitor_minute", "visitor_day", "budget", "refused", "too_long", "bad_request"];
+  const REASONS = ["down", "off", "visitor_minute", "visitor_day", "budget", "refused", "bad_request", "session", "db_limit", "db_down"];
   const talk = []; // [{ who: "you" | "ai", text }], kept while the page is open
   let busy = false, left = null, max = 25, owner = false, notice = "";
 
   /** One question to the server. Returns its answer, or { ok: false, reason }. */
   async function ask(question, history, withKey) {
-    const orders = await Store.listOrders(), menu = Store.menuSync(true), base = Core.byId(window.PEARLIE_MENU);
-    const body = { question, lang: I18N.lang, history: history.slice(-6).map(m => ({ who: m.who, text: String(m.text).slice(0, 600) })),
-      orders: Core.packOrders(orders),
-      items: menu.items.filter(i => !base[i.id]).slice(0, 50).map(i => ({ id: i.id, name: i.name, name_vi: i.name_vi || "", category: i.category })), // drinks added on this admin page
-      promos: Store.promosSync().slice(0, 20).map(p => ({ code: p.code, kind: p.kind, value: p.value, min_subtotal: p.min_subtotal || 0, active: p.active !== false })) };
-    const headers = { "Content-Type": "application/json" }, key = withKey ? Store.getOwnerKey() : "";
+    const body = { question, lang: I18N.lang, history: history.slice(-6).map(m => ({ who: m.who, text: String(m.text).slice(0, 600) })) };
+    const headers = Object.assign({ "Content-Type": "application/json" }, Store.authHeaders()), key = withKey ? Store.getOwnerKey() : "";
     if (key) headers["X-Owner-Key"] = key;
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), AI.timeout);
     try {

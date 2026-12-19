@@ -6,6 +6,10 @@
     "login": "wrangler login",
     "key": "wrangler secret put ANTHROPIC_API_KEY",
     "owner-key": "node ../tools/new-owner-key.cjs",
+    "admin-password": "node ../tools/new-admin-password.cjs",
+    "db:migrate": "wrangler d1 migrations apply pearlie-shop --remote",
+    "seed-demo": "node ../tools/seed-demo.cjs",
+    "db:backup": "node ../tools/backup-db.cjs",
     "deploy": "wrangler deploy",
     "check": "node ../tests/live.cjs",
     "test": "node ../tests/ai.cjs"

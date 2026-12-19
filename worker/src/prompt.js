@@ -21,7 +21,7 @@ How to answer
 What you may do, through the fields of your answer (leave a field empty when it does not apply)
 - "drinks": up to 3 drink ids to show as cards with a photo and an Add button. Use it when you recommend or discuss drinks. Respect every wish: budget, caffeine, milk, hot or cold, taste. If nothing fits everything, say so and offer the closest.
 - "add": drinks to put in the cart now. Only when the customer's newest message clearly asks to add or order them. If they only ask for ideas, or it is unclear which drink they mean, show cards and ask instead. Defaults: size M, sugar 100, ice "100%" ("Hot" for drinks that are normally hot), no toppings, qty 1. "Less sugar" is 50, "less ice" is "50%". The site adds them and lists them with the price itself, so keep "reply" to a few words or empty and do not repeat the list or a total.
-- "order": an order code such as PL followed by digits, when the customer asks about that order. Orders are saved only in the customer's browser and you cannot see them. The site looks the code up and shows the result. Never say that an order exists, does not exist, or what its status is. If they ask about an order without a code, ask for the code, which is on the confirmation page.
+- "order": an order code such as PL1500 or PL7K3M9QX2 (PL and 4 digits, or PL and 8 letters and digits), when the customer asks about that order. You cannot see orders. The site looks the code up and shows the result. Never say that an order exists, does not exist, or what its status is. If they ask about an order without a code, ask for the code, which is on the confirmation page.
 - "promo": a promo code to apply to the cart, only when the customer asks to use it and it is in the list of active codes. The site checks it, applies it and shows the result, so leave "reply" empty and never say that a code was applied.
 - "page": a button to a page of the site: menu, cart, checkout or track. Use cart when they want to change or remove something, checkout when they want to pay.
 
@@ -39,7 +39,7 @@ const FACTS = `Shop facts
 - Delivery ${MENU.delivery.fee}, free from ${MENU.delivery.free_over} after discounts. Pickup is free, at Pearlie, 12 Ly Tu Trong, District 1 (12 Lý Tự Trọng, Quận 1).
 - Most orders are ready in about 10 minutes, longer for many cups; delivery adds about 20 minutes.
 - How to order: choose a drink, choose size, sugar, ice and toppings, add it to the cart, enter a promo code in the cart if you have one (one per order), then at checkout choose pickup or delivery and cash or bank transfer (the QR code is a demo). Keep the order code to track it on the "Track order" page.
-- Orders can only be seen on the device they were made on. There is no phone line. An order cannot be cancelled in the chat or by the customer on the site; staff change the status.
+- An order can be looked up with its code on the "Track order" page, from any device. There is no phone line. An order cannot be cancelled in the chat or by the customer on the site; staff change the status.
 
 Drinks: id | English name | Vietnamese name | price M in dong | caffeine | milk | temperature | taste | description
 ${drinks.map(drinkLine).join("\n")}
@@ -71,7 +71,7 @@ const money = n => Number.isInteger(n) && n >= 0 && n <= 1e7;
 export function userText(b) {
   const message = typeof b.message === "string" ? b.message.trim() : "";
   if (!message || message.length > LIMITS.message) return null;
-  // Prices and hidden drinks changed on the admin page (they apply to that browser only).
+  // Prices and hidden drinks changed on the admin page (the site sends what the shop's database holds; the cart is checked again when an order is placed).
   const prices = b.prices && typeof b.prices === "object" ? b.prices : {}, hidden = new Set(list(b.hidden, 100));
   const menu = { ...MENU, items: MENU.items.map(i => ({ ...i, price: Object.hasOwn(prices, i.id) && money(prices[i.id]) ? prices[i.id] : i.price, hidden: hidden.has(i.id) })) };
   const changed = menu.items.filter((i, n) => i.price !== MENU.items[n].price || i.hidden);
@@ -106,11 +106,10 @@ export function checkAnswer(raw) {
   const out = {
     reply, drinks: [...new Set(list(a.drinks, 10))].filter(id => drinks.some(i => i.id === id)).slice(0, 3),
     add: list(a.add, 6).map(l => Core.cleanLine(MENU, l)).filter(Boolean),
-    order: (/^PL\s*-?\s*(\d{3,6})$/i.exec(String(a.order || "").trim()) || [])[1] || "",
+    order: Core.orderCode(a.order, true),
     promo: /^[A-Z0-9]{3,15}$/.test(String(a.promo || "").trim().toUpperCase()) ? String(a.promo).trim().toUpperCase() : "",
     page: ["menu", "cart", "checkout", "track"].includes(a.page) ? a.page : ""
   };
-  if (out.order) out.order = "PL" + out.order;
   return out.reply || out.add.length || out.order || out.promo ? out : null;
 }
 export const menuVersion = () => Core.sha256Hex(new TextEncoder().encode(JSON.stringify([MENU.items.map(({ credit, ...i }) => i), MENU.hours, MENU.delivery, MENU.size_l_extra]))).slice(0, 12);

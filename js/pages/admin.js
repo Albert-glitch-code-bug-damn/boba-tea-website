@@ -1,22 +1,33 @@
 /* Admin: sign-in, orders, sales dashboard, menu editor, promo codes, CSV export, AI assistant (js/pages/admin-ai.js).
-   Sign-in only hides this page (see README): all data is in the browser. */
+   The shop's server checks the sign-in and every change (worker/src/auth.js, worker/src/shop.js). Two roles:
+   admin   the full admin: changes orders, the menu and promo codes, and sees customers' details;
+   viewer  the public read-only demo login: sees the same pages without customers' details, with every control switched off. */
 (function () {
   const { t, field } = I18N, { esc, $, $$ } = UI;
   const TABS = ["orders", "dash", "menu", "promos", "data"].concat(window.AdminAI ? ["ai"] : []);
   const NEXT = { new: "preparing", preparing: "ready", ready: "done" };
   const PAGE = 30;
-  const st = { tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "orders", filter: "all", q: "", shown: PAGE, days: 30, mq: "", loginError: false };
+  const st = { tab: TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "orders", filter: "all", q: "", shown: PAGE, days: 30, mq: "", loginError: "" };
   let charts = [];
+  /** The text for a refusal of the server (reasons from worker/src/index.js and worker/src/shop.js). */
+  const WHY = { read_only: "err_read_only", session: "session_over", db_limit: "err_db_limit", photo_big: "m_photo_big", photo_bad: "m_photo_bad", full_items: "m_full_items", full_promos: "p_full",
+                visitor_minute: "err_rate", visitor_day: "err_rate_day", local: "err_local", bad_request: "m_bad" };
+  const why = e => t(WHY[e && e.reason] || "err_down", { max: e && e.data && e.data.max });
+  const off = () => Store.canEdit() ? "" : " disabled"; // the read-only login sees every control, switched off
 
   UI.start(render);
-  Store.onChange(k => { if (Store.isSignedIn() && ["pearlie.orders.v1", "pearlie.menuEdits.v1", "pearlie.promos.v1"].includes(k)) renderTab(); });
+  Store.onChange(k => {
+    if (k === "pearlie.session") { st.loginError = "session_over"; return render(); }
+    if (Store.isSignedIn() && ["pearlie.orders.v1", "pearlie.menuEdits.v1", "pearlie.promos.v1"].includes(k)) renderTab();
+  });
 
   function render() {
     const main = document.getElementById("main");
     if (!Store.isSignedIn()) return login(main);
     main.innerHTML = `
-      <div class="admin-top"><h1 style="margin:0">${t("admin_title")}</h1><button type="button" class="btn ghost small" id="out">${t("sign_out")}</button></div>
+      <div class="admin-top"><h1 style="margin:0">${t("admin_title")} <span class="tag" id="role">${t(Store.canEdit() ? "role_admin" : "role_viewer")}</span></h1><button type="button" class="btn ghost small" id="out">${t("sign_out")}</button></div>
       <p class="alert info honest">${t("honest")}</p>
+      ${Store.canEdit() ? "" : `<p class="alert info" id="read-only">${t("read_only")}</p>`}
       <div class="atabs" role="tablist">${TABS.map(k => `<button type="button" role="tab" id="tab-${k}" aria-controls="panel" aria-selected="${st.tab === k}" data-tab="${k}">${t({ orders: "tab_orders", dash: "tab_dash", menu: "tab_menu", promos: "tab_promos", data: "tab_data", ai: "tab_ai" }[k])}</button>`).join("")}</div>
       <section id="panel" role="tabpanel" aria-labelledby="tab-${st.tab}"></section>`;
     $("#out").onclick = () => { Store.signOut(); render(); };
@@ -28,16 +39,21 @@
   function login(main) {
     main.innerHTML = `<form class="panel login fade" id="lf" novalidate>
       <h1 style="font-size:1.6rem">${t("login_t")}</h1>
-      <p class="alert err" id="le" role="alert">${st.loginError ? t("login_bad") : ""}</p>
+      <p class="alert err" id="le" role="alert">${st.loginError ? t(st.loginError) : ""}</p>
       <div class="field"><label for="u">${t("username")}</label><input id="u" type="text" autocomplete="username" autocapitalize="off" required></div>
       <div class="field"><label for="p">${t("password")}</label><input id="p" type="password" autocomplete="current-password" required></div>
       <button class="btn block" type="submit">${t("sign_in")}</button>
+      <p class="alert info small" id="demo-login" style="margin:14px 0 0">${t("login_demo", { user: "<b>demo</b>", pass: "<b>Pearlie-Demo-2026</b>" })}</p>
       <p class="small muted" style="margin:14px 0 0">${t("honest")}</p></form>`;
+    let busy = false;
     $("#lf").addEventListener("submit", async e => {
       e.preventDefault();
-      const ok = await Store.signIn($("#u").value, $("#p").value);
-      st.loginError = !ok;
-      if (ok) render(); else { $("#le").textContent = t("login_bad"); $("#p").value = ""; $("#p").focus(); }
+      if (busy) return;
+      busy = true; $("#lf button").disabled = true;
+      const r = await Store.signIn($("#u").value, $("#p").value);
+      busy = false;
+      st.loginError = r.ok ? "" : { bad_login: "login_bad", visitor_minute: "err_rate", visitor_day: "err_rate_day", local: "err_local", db_limit: "err_db_limit" }[r.reason] || "err_down";
+      if (r.ok) render(); else { $("#lf button").disabled = false; $("#le").textContent = t(st.loginError); $("#p").value = ""; $("#p").focus(); }
     });
   }
 
@@ -45,12 +61,21 @@
     const panel = $("#panel");
     if (!panel) return;
     charts.forEach(c => c.destroy()); charts = [];
-    if (st.tab === "orders") return ordersTab(panel, await Store.listOrders());
-    if (st.tab === "dash") return dashTab(panel, await Store.listOrders());
-    if (st.tab === "menu") return menuTab(panel, await Store.getMenu(true));
-    if (st.tab === "promos") return promosTab(panel, await Store.getPromos());
     if (st.tab === "ai") return AdminAI.mount(panel);
-    return dataTab(panel, await Store.listOrders());
+    // A save finishes while the admin may be typing in an "add" form: the tab is drawn again, so keep what was typed (and the chosen photo).
+    const typed = $$("#addf input, #addf select, #pf input, #pf select", panel).map(e => [e.id, e.type === "checkbox" ? e.checked : e.type === "file" ? e : e.value]);
+    try {
+      if (st.tab === "orders") return ordersTab(panel, await Store.listOrders());
+      if (st.tab === "dash") return dashTab(panel, await Store.listOrders());
+      if (st.tab === "menu") menuTab(panel, await Store.getMenu(true));
+      else if (st.tab === "promos") promosTab(panel, await Store.getPromos());
+      else return dataTab(panel, await Store.listOrders());
+      typed.forEach(([id, v]) => { const e = document.getElementById(id); if (!e) return; if (e.type === "checkbox") e.checked = v; else if (e.type === "file") { if (v.files.length) e.replaceWith(v); } else e.value = v; });
+    } catch (e) { // the server or the database cannot be used: say so where the tab would be
+      if (e.reason === "session") return;
+      panel.innerHTML = `<p class="alert err" role="alert" id="tab-err">${esc(why(e))}</p><p><button type="button" class="btn ghost small" id="again">${t("try_again")}</button></p>`;
+      $("#again").onclick = () => renderTab();
+    }
   }
 
   /* ---------- 1. orders ---------- */
@@ -71,13 +96,13 @@
       <div class="olist">${list.slice(0, st.shown).map(o => `
         <div class="orow" data-code="${esc(o.code)}">
           <div class="who"><b>${esc(o.code)}</b>${o.demo ? `<span class="tag">${t("demo_tag")}</span>` : ""}<br>
-            <span class="small muted">${Core.dmy(Core.parseVN(o.createdAt))} ${Core.hhmm(Core.parseVN(o.createdAt))} · ${esc(o.name)} · ${esc(o.phone)} · ${o.mode === "delivery" ? "🛵" : "🏪"}</span></div>
+            <span class="small muted">${Core.dmy(Core.parseVN(o.createdAt))} ${Core.hhmm(Core.parseVN(o.createdAt))} · ${o.hidden ? `<i>${t("hidden_details")}</i>` : esc(o.name) + " · " + esc(o.phone)} · ${o.mode === "delivery" ? "🛵" : "🏪"}</span></div>
           <div class="items">${o.lines.map(l => `${esc(l.qty)}× ${esc(nm(l))} (${esc(l.size)})`).join(", ")}</div>
           <div class="amt">${Core.vnd(o.total)}</div>
           <div class="acts"><span class="st st-${esc(o.status)}">${UI.statusLabel(o.status)}</span>
-            ${NEXT[o.status] ? `<button type="button" class="btn small" data-next="${esc(o.code)}">${t("next_step", { status: UI.statusLabel(NEXT[o.status]) })}</button>` : ""}
+            ${NEXT[o.status] ? `<button type="button" class="btn small" data-next="${esc(o.code)}"${off()}>${t("next_step", { status: UI.statusLabel(NEXT[o.status]) })}</button>` : ""}
             <label class="visually-hidden" for="s-${esc(o.code)}">${t("change_status", { code: esc(o.code) })}</label>
-            <select id="s-${esc(o.code)}" data-set="${esc(o.code)}">${Store.STATUSES.map(s => `<option value="${s}"${s === o.status ? " selected" : ""}>${UI.statusLabel(s)}</option>`).join("")}</select></div>
+            <select id="s-${esc(o.code)}" data-set="${esc(o.code)}"${off()}>${Store.STATUSES.map(s => `<option value="${s}"${s === o.status ? " selected" : ""}>${UI.statusLabel(s)}</option>`).join("")}</select></div>
         </div>`).join("") || `<p class="empty">${t("no_orders")}</p>`}</div>
       ${list.length > st.shown ? `<p style="text-align:center;margin-top:14px"><button type="button" class="btn ghost" id="more">${t("show_more")}</button></p>` : ""}`;
     $$('input[name=sf]').forEach(r => r.onchange = () => { st.filter = r.value; st.shown = PAGE; ordersTab(panel, orders); });
@@ -87,7 +112,7 @@
     });
     if ($("#more")) $("#more").onclick = () => { st.shown += PAGE; ordersTab(panel, orders); };
     const set = async (code, s) => {
-      await Store.updateStatus(code, s);
+      try { await Store.updateStatus(code, s); } catch (e) { UI.toast(why(e)); return renderTab(); }
       UI.toast(t("status_changed", { code, status: UI.statusLabel(s) }));
       const el = $$(".orow").find(r => r.dataset.code === code); if (el) el.querySelector("select").focus();
     };
@@ -168,7 +193,7 @@
   }
 
   /* ---------- 3. menu editor ---------- */
-  /** Reads a picture file, crops it to a 400 x 400 square and returns it as a small JPEG that fits in browser storage. */
+  /** Reads a picture file, crops it to a 400 x 400 square and returns it as a JPEG under 150 KB (the most the database takes). */
   function readPhoto(file) {
     return new Promise((resolve, reject) => {
       const img = new Image(), url = URL.createObjectURL(file);
@@ -176,7 +201,10 @@
         const d = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement("canvas");
         c.width = c.height = 400;
         c.getContext("2d").drawImage(img, (img.naturalWidth - d) / 2, (img.naturalHeight - d) / 2, d, d, 0, 0, 400, 400);
-        URL.revokeObjectURL(url); resolve(c.toDataURL("image/jpeg", .8));
+        URL.revokeObjectURL(url);
+        let q = .8, out = c.toDataURL("image/jpeg", q);
+        while (out.length > 190000 && q > .3) out = c.toDataURL("image/jpeg", q -= .15);
+        resolve(out);
       };
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad picture")); };
       img.src = url;
@@ -189,13 +217,14 @@
       <div class="panel" style="padding:10px 14px"><div class="tbl-scroll" style="max-height:none"><table class="mtable">
         <thead><tr><th></th><th>${t("drink")}</th><th>${t("m_price")}</th><th>${t("m_visible")}</th><th></th></tr></thead><tbody>
         ${menu.items.map(i => `<tr class="${i.hidden ? "hidden-item" : ""}" data-id="${esc(i.id)}">
-          <td><label class="mphoto" title="${t("m_change_photo")}">${UI.photo(i, 44)}<input type="file" accept="image/*" data-photo="${esc(i.id)}" aria-label="${t("m_change_photo")}: ${esc(i.name)}"></label></td>
+          <td><label class="mphoto" title="${t("m_change_photo")}">${UI.photo(i, 44)}<input type="file" accept="image/*" data-photo="${esc(i.id)}"${off()} aria-label="${t("m_change_photo")}: ${esc(i.name)}"></label></td>
           <td><b>${esc(field(i, "name"))}</b><br><span class="small muted">${esc(field(cats.find(c => c.id === i.category) || { name: i.category }, "name"))}${i.hidden ? " · " + t("m_hidden") : ""}</span></td>
-          <td><label class="visually-hidden" for="p-${esc(i.id)}">${t("m_price")} ${esc(i.name)}</label><input id="p-${esc(i.id)}" type="number" min="1000" step="1000" value="${esc(i.price)}"></td>
-          <td><label class="switch"><input type="checkbox" data-vis="${esc(i.id)}"${i.hidden ? "" : " checked"}><span class="visually-hidden">${t("m_visible")} ${esc(i.name)}</span></label></td>
-          <td><button type="button" class="btn ghost small" data-save="${esc(i.id)}">${t("m_save")}</button></td></tr>`).join("")}
+          <td><label class="visually-hidden" for="p-${esc(i.id)}">${t("m_price")} ${esc(i.name)}</label><input id="p-${esc(i.id)}" type="number" min="1000" step="1000" value="${esc(i.price)}"${off()}></td>
+          <td><label class="switch"><input type="checkbox" data-vis="${esc(i.id)}"${i.hidden ? "" : " checked"}${off()}><span class="visually-hidden">${t("m_visible")} ${esc(i.name)}</span></label></td>
+          <td><button type="button" class="btn ghost small" data-save="${esc(i.id)}"${off()}>${t("m_save")}</button></td></tr>`).join("")}
         </tbody></table></div></div>
-      <form class="panel" id="addf" style="margin-top:16px" novalidate><h2>${t("m_add_t")}</h2>
+      ${Store.canEdit() ? "" : `<p class="alert info" style="margin-top:16px">${t("err_read_only")}</p>`}
+      <form class="panel" id="addf" style="margin-top:16px" novalidate${Store.canEdit() ? "" : " hidden"}><h2>${t("m_add_t")}</h2>
         <p class="alert err" id="add-e" role="alert"></p>
         <div class="form-grid">
           <div class="field"><label for="a-name">${t("m_name_en")}</label><input id="a-name" type="text" maxlength="40"></div>
@@ -214,29 +243,26 @@
     $$("[data-photo]").forEach(f => f.onchange = async () => {
       let photo;
       try { photo = await readPhoto(f.files[0]); } catch (e) { UI.toast(t("m_photo_bad")); return; }
-      try { await Store.updateItem(f.dataset.photo, { photo }); UI.toast(t("m_saved")); } catch (e) { UI.toast(t("m_full")); }
+      try { await Store.updateItem(f.dataset.photo, { photo }); UI.toast(t("m_saved")); } catch (e) { UI.toast(why(e)); }
     });
     $$("[data-save]").forEach(b => b.onclick = async () => {
       const id = b.dataset.save, box = b.closest("tr").querySelector("input[type=number]"), v = Number(box.value);
       if (!Number.isInteger(v) || v < 1000) { UI.toast(t("m_price_bad")); box.focus(); return; }
-      await Store.updateItem(id, { price: v });
-      UI.toast(t("m_saved"));
+      try { await Store.updateItem(id, { price: v }); UI.toast(t("m_saved")); } catch (e) { UI.toast(why(e)); }
     });
-    $$("[data-vis]").forEach(c => c.onchange = async () => { await Store.updateItem(c.dataset.vis, { hidden: !c.checked }); UI.toast(t("m_saved")); });
+    $$("[data-vis]").forEach(c => c.onchange = async () => { try { await Store.updateItem(c.dataset.vis, { hidden: !c.checked }); UI.toast(t("m_saved")); } catch (e) { UI.toast(why(e)); renderTab(); } });
     $("#addf").addEventListener("submit", async e => {
       e.preventDefault();
       const name = $("#a-name").value.trim(), price = Number($("#a-price").value), cat = $("#a-cat").value;
       if (name.length < 2 || !Number.isInteger(price) || price < 1000) { $("#add-e").textContent = t("m_bad"); return; }
-      let id = name.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "drink";
-      while (menu.items.some(i => i.id === id)) id += "-2";
-      const item = { id, category: cat, name, price, description: $("#a-desc").value.trim(), milk: $("#a-milk").checked };
+      const item = { category: cat, name, price, description: $("#a-desc").value.trim(), milk: $("#a-milk").checked }; // the server gives it its id
       if ($("#a-nocaf").checked) item.caffeine = 0;
       const file = $("#a-photo").files[0];
       if (file) try { item.photo = await readPhoto(file); } catch (err) { $("#add-e").textContent = t("m_photo_bad"); return; }
       if ($("#a-name-vi").value.trim()) item.name_vi = $("#a-name-vi").value.trim();
       if ($("#a-desc-vi").value.trim()) item.description_vi = $("#a-desc-vi").value.trim();
       if ($("#a-cold").checked || cat === "smoothie" || cat === "juice") item.hot_ok = false;
-      try { await Store.addItem(item); UI.toast(t("m_added", { name })); } catch (err) { $("#add-e").textContent = t("m_full"); }
+      try { await Store.addItem(item); UI.toast(t("m_added", { name })); } catch (err) { $("#add-e").textContent = why(err); }
     });
   }
 
@@ -246,17 +272,17 @@
       (p.kind === "percent" ? p.value >= 1 && p.value <= 90 : p.value >= 1000);
   }
   function promosTab(panel, promos) {
-    const kindSel = (id, v) => `<select id="${id}"><option value="percent"${v === "percent" ? " selected" : ""}>${t("p_percent")}</option><option value="fixed"${v === "fixed" ? " selected" : ""}>${t("p_fixed")}</option></select>`;
+    const kindSel = (id, v) => `<select id="${id}"${off()}><option value="percent"${v === "percent" ? " selected" : ""}>${t("p_percent")}</option><option value="fixed"${v === "fixed" ? " selected" : ""}>${t("p_fixed")}</option></select>`;
     panel.innerHTML = `
       <div class="panel" style="padding:10px 14px"><div class="tbl-scroll" style="max-height:none"><table>
         <thead><tr><th>${t("p_code")}</th><th>${t("p_kind")}</th><th>${t("p_value")}</th><th>${t("p_min")}</th><th>${t("p_active")}</th><th></th></tr></thead><tbody>
         ${promos.map((p, i) => `<tr data-i="${i}"><td><b>${esc(p.code)}</b></td><td>${kindSel("k-" + i, p.kind)}</td>
-          <td><input id="v-${i}" type="number" min="1" value="${esc(p.value)}" style="width:110px" aria-label="${t("p_value")} ${esc(p.code)}"></td>
-          <td><input id="m-${i}" type="number" min="0" step="1000" value="${esc(p.min_subtotal || 0)}" style="width:120px" aria-label="${t("p_min")} ${esc(p.code)}"></td>
-          <td><label class="switch"><input type="checkbox" id="a-${i}"${p.active !== false ? " checked" : ""}><span class="visually-hidden">${t("p_active")} ${esc(p.code)}</span></label></td>
-          <td><button type="button" class="btn ghost small" data-psave="${i}">${t("m_save")}</button></td></tr>`).join("")}
+          <td><input id="v-${i}" type="number" min="1" value="${esc(p.value)}" style="width:110px" aria-label="${t("p_value")} ${esc(p.code)}"${off()}></td>
+          <td><input id="m-${i}" type="number" min="0" step="1000" value="${esc(p.min_subtotal || 0)}" style="width:120px" aria-label="${t("p_min")} ${esc(p.code)}"${off()}></td>
+          <td><label class="switch"><input type="checkbox" id="a-${i}"${p.active !== false ? " checked" : ""}${off()}><span class="visually-hidden">${t("p_active")} ${esc(p.code)}</span></label></td>
+          <td><button type="button" class="btn ghost small" data-psave="${i}"${off()}>${t("m_save")}</button></td></tr>`).join("")}
         </tbody></table></div></div>
-      <form class="panel" id="pf" style="margin-top:16px" novalidate><h2>${t("p_add_t")}</h2><p class="alert err" id="pe" role="alert"></p>
+      <form class="panel" id="pf" style="margin-top:16px" novalidate${Store.canEdit() ? "" : " hidden"}><h2>${t("p_add_t")}</h2><p class="alert err" id="pe" role="alert"></p>
         <div class="form-grid">
           <div class="field"><label for="n-code">${t("p_code")}</label><input id="n-code" type="text" maxlength="15" style="text-transform:uppercase"></div>
           <div class="field"><label for="n-kind">${t("p_kind")}</label>${kindSel("n-kind", "percent")}</div>
@@ -268,14 +294,14 @@
       const i = +b.dataset.psave;
       const p = Object.assign(strip(promos[i]), { kind: $("#k-" + i).value, value: Number($("#v-" + i).value), min_subtotal: Number($("#m-" + i).value), active: $("#a-" + i).checked });
       if (!promoOk(p)) { UI.toast(t("p_bad")); return; }
-      await Store.savePromo(p); UI.toast(t("m_saved"));
+      try { await Store.savePromo(p); UI.toast(t("m_saved")); } catch (e) { UI.toast(why(e)); }
     });
     $("#pf").addEventListener("submit", async e => {
       e.preventDefault();
       const p = { code: $("#n-code").value.trim().toUpperCase(), kind: $("#n-kind").value, value: Number($("#n-val").value), min_subtotal: Number($("#n-min").value), active: true };
       if (!promoOk(p)) { $("#pe").textContent = t("p_bad"); return; }
       if (promos.some(x => x.code === p.code)) { $("#pe").textContent = t("p_dup"); return; }
-      await Store.savePromo(p); UI.toast(t("m_saved"));
+      try { await Store.savePromo(p); UI.toast(t("m_saved")); } catch (err) { $("#pe").textContent = why(err); }
     });
   }
 
@@ -295,6 +321,7 @@
     panel.innerHTML = `
       <div class="charts">
         <div class="panel"><h2>${t("d_export_t")}</h2><p class="muted">${t("d_export_note")}</p><p>${t("d_count", { n: orders.length, real: orders.filter(o => !o.demo).length })}</p>
+          <p class="small muted">${t("d_keep")}</p>${Store.canEdit() ? "" : `<p class="small muted" id="exp-viewer">${t("d_export_viewer")}</p>`}
           <button type="button" class="btn" id="exp">${t("d_export")}</button></div>
       </div>`;
     $("#exp").onclick = () => {
